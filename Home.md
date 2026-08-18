@@ -6,9 +6,9 @@
 
 | Metric | Value (2026-08-18) |
 |--------|-------------------|
-| Current build errors | **786** |
+| Current build errors | **658** |
 | Baseline (2026-08-16) | 2,575 |
-| Reduction | **−1,789 (70%)** |
+| Reduction | **−1,917 (74%)** |
 | Source files (main) | 498 .kt, 0 .java (100% Kotlin) |
 | Source files (test) | 16 .java to convert (12 in `src/test`, 4 in `src/androidTest`); 16 .kt already present |
 
@@ -16,26 +16,26 @@ Top 20 files by current error count (2026-08-18):
 
 | File | Errors |
 |------|--------|
-| `activities/MainActivity.kt` | 28 |
-| `fragments/PostListingFragment.kt` | 27 |
-| `adapters/MainMenuListingManager.kt` | 27 |
 | `fragments/CommentListingFragment.kt` | 24 |
+| `adapters/MainMenuListingManager.kt` | 24 |
+| `fragments/PostListingFragment.kt` | 20 |
 | `fragments/postsubmit/PostSubmitContentFragment.kt` | 19 |
 | `common/FeatureFlagHandler.kt` | 19 |
 | `views/imageview/ImageViewDisplayListManager.kt` | 18 |
-| `views/RedditCommentView.kt` | 17 |
 | `reddit/url/SubredditPostListURL.kt` | 17 |
+| `views/RedditCommentView.kt` | 16 |
 | `views/video/ExoPlayerWrapperView.kt` | 15 |
 | `reddit/url/MultiredditPostListURL.kt` | 15 |
-| `reddit/api/RedditPostActions.kt` | 15 |
-| `reddit/prepared/html/HtmlRawElement.kt` | 14 |
-| `fragments/MainMenuFragment.kt` | 14 |
+| `reddit/RedditAPI.kt` | 13 |
+| `fragments/MainMenuFragment.kt` | 13 |
+| `activities/MainActivity.kt` | 13 |
 | `views/imageview/BoundsHelper.kt` | 12 |
-| `views/SubredditToolbar.kt` | 12 |
 | `views/RedditPostView.kt` | 12 |
-| `reddit/RedditAPI.kt` | 12 |
 | `cache/CacheManager.kt` | 12 |
 | `cache/CacheContentProvider.kt` | 12 |
+| `activities/ImageViewActivity.kt` | 12 |
+| `views/SubredditToolbar.kt` | 11 |
+| `reddit/url/RedditURLParser.kt` | 10 |
 
 ## Phases
 
@@ -43,7 +43,7 @@ Top 20 files by current error count (2026-08-18):
 2. ✅ **Phase 2 — Mechanical pass.** Fixed `val`↔`var`, `open` modifiers, property/function conversion mismatches.
 3. ✅ **Phase 3 — API renames.** `newInstance`→`getNewInstance`, `putParcelable`→`getPutParcelable`, `newInstance`→`getNewInstance`, etc.
 4. ✅ **Phase 4 — Family fixes (4a–4d).** Fixed systematic nullability families, including the Hilt-injected subscription managers.
-5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the six earlier build-repair units, and the 2026-08-18 batch below are done; ~786 errors remain.
+5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the six earlier build-repair units, and the 2026-08-18 batches below are done; ~658 errors remain.
 6. ⬜ **Phase 6 — Green build.** Reach 0 errors.
 7. ⬜ **Phase 7 — Test sources.** Convert 16 Java test files to Kotlin.
 8. ⬜ **Phase 8 — Verify.** Run unit tests, confirm parity.
@@ -95,6 +95,18 @@ Two systemic fixes closed the largest remaining cross-file families, plus a scri
 
 **Net (2026-08-18):** `java.lang.annotation.Retention` shadowing 0 across files, `@IntDef` array-literal form 0, Json wrapper base-null cascade resolved; build 838 → 786 across 167 files. The remaining counts are the heterogeneous per-file long tail (MainActivity, PostListingFragment, MainMenuListingManager, the URL classes, the image/view families).
 
+## Build-repair units (2026-08-18, second batch) — 786 → 658
+
+Five more faithful-de-null root-cause units closed the largest remaining cross-file families. Each de-nulled a converter over-nulled base type/param to its original-Java (881356f0) form, which cleared the downstream "overrides nothing" / "None of the following candidates" / type-argument-bounds errors that the over-nulling had seeded across many consumers.
+
+1. **`022a5ac6` — de-null `RedditAccountManager` default-account accessors (786 → 730).** `defaultAccount` property, the `defaultAccountCache`-backed getter, and the `getDefaultAccount()` legacy accessor all read `RedditAccount?`, but the original Java declares `public synchronized RedditAccount getDefaultAccount()` and `setDefaultAccount(final RedditAccount)` non-null. The over-nulling forced null-handling at up to 58 call sites (activities, fragments, adapters, api, oauth) — the single largest cross-file error family. De-nulled the property (cache `!!` after the reload guard), setter param, and accessor.
+2. **`3113dc83` — controller `setSession`/`setSort` → property assignment (730 → 716).** The original Java controllers' `setSession`/`getSession` bean pairs became Kotlin `var session` properties, and `setSort`/`getSort` became a `var sort` property on `PostListingController`. 12 call sites (MainActivity, PostListingActivity, CommentListingActivity) still used the Java-style `.setSession(...)` form, and 2 used `.setSort(order)` against the post controller. Rewrote the 12 to `session = x` and the 2 to `sort = order`. `CommentListingController`'s two overloaded `setSort()` functions are valid Kotlin and left untouched.
+3. **`29a0b241` — de-null `SessionChangeListener.type` + `VH1Text.text` (716 → 701).** The `SessionChangeListener` callback `type` param was over-nulled to `SessionChangeType?` (original Java: non-null `final SessionChangeType type`), and the implementers disagreed (MainActivity/CommentListingActivity non-null, PostListingActivity nullable) → "overrides nothing". De-nulled the interface + all three implementers; de-nulled `SessionListAdapter.type` (original Java `final`) and asserted `SessionListDialog`'s `type!!` at the single adapter-construction site. Separately, `VH1Text.text` was over-nulled to `MaterialTextView?` (original Java `public final MaterialTextView text` non-null); de-nulled, clearing the three nullable-receiver errors in `SessionListAdapter`'s bind methods.
+4. **`e2506438` — de-null `CacheRequestCallbacks.onDataStreamComplete.timestamp` (701 → 698).** The base `timestamp` param was over-nulled to `TimestampUTC?` and 11 of 15 override sites adopted nullable while 4 kept non-null (Kotlin override params must match the base exactly in both variance directions) → those 4 "overrides nothing". Original Java: unannotated `final TimestampUTC timestamp` (non-null by this codebase's convention), and both dispatch callers pass non-null (`CacheEntry.timestamp` is `public final TimestampUTC`; `CacheDownload` passes `TimestampUTC.now()`). De-nulled base + `CacheRequest.notifyDataStreamComplete` dispatcher + all 11 nullable overrides.
+5. **`b7bbe73f` — de-null `HtmlRawElement`/`BodyElement` collection family (698 → 658).** The parsed-HTML tree's collection types across the whole `reddit/prepared/html` package were over-nulled: the `readFrom` children list, every subclass constructor's `children` param, and every `generate()`'s `destination` list read `ArrayList<HtmlRawElement?>` (some nullable-outer `ArrayList<HtmlRawElement?>?`) and `ArrayList<BodyElement?>`, while the original Java declares all `@NonNull ArrayList<HtmlRawElement>` / `@NonNull ArrayList<BodyElement>`. The invariant Kotlin ArrayList then rejected both directions (the nullable local failed the 8 non-null ctor calls; the non-null local failed the 17 nullable ctor params). De-nulled the `children` list, 30 subclass/intermediate `ArrayList<HtmlRawElement?>` params/fields, and the 21-file `ArrayList<BodyElement?>` destination family back to `@NonNull` form.
+
+**Net (second batch):** build 786 → 658 across 141 files (−128, cumulative −1,917 / 74% from the 2,575 baseline). The default-account, controller-setter, `SessionChangeListener`, `onDataStreamComplete`, and `HtmlRawElement`-collection root causes are fully resolved; the remaining counts are the heterogeneous per-file long tail (CommentListingFragment, MainMenuListingManager, PostListingFragment, PostSubmitContentFragment, FeatureFlagHandler, the `reddit/url` classes, the image/video view families).
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
@@ -105,16 +117,22 @@ Two systemic fixes closed the largest remaining cross-file families, plus a scri
 
 ## Next steps
 
-1. `activities/MainActivity.kt` (28) + `adapters/MainMenuListingManager.kt` (27) + `fragments/PostListingFragment.kt` (27) + `fragments/CommentListingFragment.kt` (24) — the large per-file leaf clusters (nullability, missing imports, a few listener overrides).
+1. `fragments/CommentListingFragment.kt` (24) + `adapters/MainMenuListingManager.kt` (24) + `fragments/PostListingFragment.kt` (20) — the large per-file leaf clusters (nullability, missing imports, a few listener overrides).
 2. The `reddit/url` overload-ambiguity cluster (SubredditPostListURL 17, MultiredditPostListURL 15, PostListingController 4) — `order`/`PostListingURL` member hiding.
-3. The image/video view families (ImageViewDisplayListManager 18, RedditCommentView 17, ExoPlayerWrapperView 15, BoundsHelper 12) and `common/FeatureFlagHandler` (19).
-4. Phase 6: reach green (0 errors).
-5. Phase 7: convert 16 Java test sources.
+3. The image/video view families (ImageViewDisplayListManager 18, RedditCommentView 16, ExoPlayerWrapperView 15, BoundsHelper 12) and `common/FeatureFlagHandler` (19).
+4. `reddit/prepared` WritableObject bound family — `RedditSubreddit`/`SubredditCanonicalId` nullability vs `WeakCache`/`ThreadedRawObjectDB`/`RawObjectDB`/`UpdatedVersionListener` bounds.
+5. Phase 6: reach green (0 errors).
+6. Phase 7: convert 16 Java test sources.
 
 ## Commit log (recent, 2026-08-16 → 2026-08-18)
 
-Recent commits moved the build from 2,575 → 786 (−70%):
+Recent commits moved the build from 2,575 → 658 (−74%):
 
+- `b7bbe73f` de-null `HtmlRawElement`/`BodyElement` collection family to faithful `@NonNull` form.
+- `e2506438` de-null `CacheRequestCallbacks.onDataStreamComplete` `timestamp` to faithful form.
+- `29a0b241` de-null `SessionChangeListener` `type` param + `VH1Text.text` to faithful form.
+- `3113dc83` convert controller `setSession`/`setSort` calls to property assignment.
+- `022a5ac6` de-null `RedditAccountManager` default account accessors to faithful form.
 - `cd722e32` prune one-off conversion scripts; keep the 8 reusable (drop stale `read_*`/`investigate*`/`fix_*.py`/overrides pipeline, `argmismatch.json`, `__pycache__`; gitignore `__pycache__/`+`*.pyc`).
 - `762c8892` consolidate all build-fix scripts into `scripts/`.
 - `f130d8f8` drop stray `import java.lang.annotation.Retention` (systemic) + fix `@IntDef` array-literal form.
