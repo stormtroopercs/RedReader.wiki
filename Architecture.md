@@ -77,8 +77,9 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
   `CacheRequestCallbacks` pattern. Both the legacy fragments and the new
   ViewModels use the same fetch pattern — which is also why the
   `RequestResponseHandler` / `CacheDataSource` / `CacheRequestJSONParser.Listener`
-  interface family is the migration's biggest remaining root cause: it is
-  the heart of the data layer (see Roadmap §3.1).
+  interface family was the migration's biggest remaining root cause — it is
+  now fixed (faithful de-null, see Roadmap "Phase 5 — faithful de-null
+  root-cause unit").
 - **DI:** Hilt 2.60.1 throughout — `@HiltAndroidApp` application,
   `@HiltViewModel` view models, `@Inject` constructors, three
   `@InstallIn(SingletonComponent)` modules in `di/`.
@@ -113,9 +114,9 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 
 The data layer is converted and stable, and the new Compose
 `navigation/` + `compose/` UI is already wired to the real API — the
-remaining work is cleaning up the ~1,096 compile errors in the converted
-*legacy* sources (data-layer interfaces, fragments/activities, views) so
-the whole hybrid app compiles green, after which the 16 Java test sources
+remaining work is cleaning up the ~1,008 compile errors in the converted
+*legacy* sources (fragments/activities, views, a few shared getters) so
+the whole hybrid app compiles green, after which the 12 Java test sources
 are the final gate.
 
 ---

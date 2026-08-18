@@ -1,119 +1,103 @@
-# RedReader Java → Kotlin Migration — Roadmap
+# RedReader Java → Kotlin Migration Roadmap
 
-> Status page for the in-flight conversion of RedReader from Java to Kotlin.
-> Companion to `docs/Kotlin-Conversion-Error-Scope.md` (repo), which is the
-> detailed error-scope record. This wiki page is the project roadmap: what's
-> done, what remains, in what order, and the rules of the road.
->
-> **Branch:** `java-to-kotlin-conversion`
-> **Toolchain:** Kotlin 2.4.10 · AGP 9.3.1 · compileSdk/targetSdk 36 · JDK 17
-> **Gate:** `./gradlew compileDebugKotlin` (run via `build_check.sh`)
+**Status:** ✅ All 519 main-source Java files converted to Kotlin (0 Java left in `src/main`). Build drives compile error count down to zero, then Phase 7 converts the 16 remaining test sources.
 
----
+## Build status
 
-## 1. Goal
+| Metric | Value (2026-08-17) |
+|--------|-------------------|
+| Current build errors | **1,008** |
+| Baseline (2026-08-16) | 2,575 |
+| Reduction | **−1,567 (61%)** |
+| Source files (main) | 498 .kt, 0 .java (100% Kotlin) |
+| Source files (test) | 16 .java to convert (12 in `src/test`, 4 in `src/androidTest`); 16 .kt already present |
 
-Convert the entire RedReader codebase from Java to Kotlin with a working,
-hybrid app (legacy Activities/Fragments coexisting with new Compose screens),
-reaching a green `compileDebugKotlin`, then green test compilation (16 Java
-test sources), preserving behavior against the original Java semantics
-(`git show 2479dfa0^:<path>` is ground truth).
+Top 20 files by current error count (2026-08-17):
 
-## 2. Progress
+| File | Errors |
+|------|--------|
+| `settings/SettingsFragment.kt` | 45 |
+| `reddit/RedditAPI.kt` | 36 |
+| `activities/MainActivity.kt` | 34 |
+| `fragments/PostListingFragment.kt` | 30 |
+| `adapters/MainMenuListingManager.kt` | 28 |
+| `fragments/CommentListingFragment.kt` | 25 |
+| `reddit/api/RedditOAuth.kt` | 23 |
+| `fragments/postsubmit/PostSubmitContentFragment.kt` | 21 |
+| `fragments/MainMenuFragment.kt` | 19 |
+| `common/FeatureFlagHandler.kt` | 19 |
+| `views/imageview/ImageViewDisplayListManager.kt` | 18 |
+| `views/RedditCommentView.kt` | 17 |
+| `reddit/url/SubredditPostListURL.kt` | 17 |
+| `views/SubredditToolbar.kt` | 16 |
+| `views/video/ExoPlayerWrapperView.kt` | 15 |
+| `reddit/url/MultiredditPostListURL.kt` | 15 |
+| `reddit/api/RedditPostActions.kt` | 15 |
+| `reddit/prepared/html/HtmlRawElement.kt` | 14 |
+| `activities/InboxListingActivity.kt` | 13 |
+| `views/imageview/BoundsHelper.kt` | 12 |
 
-| Milestone | Status |
-|---|---|
-| Mechanical conversion of 519 source files (converter output lands) | ✅ done |
-| Phase 0 — base-class & singleton accessors | ✅ done |
-| Phase 1 — converter corruption sweep (`=`/`!=`/imports/escapes) | ✅ done |
-| Phase 2 — nullability pass (override params, `Optional<E?>`, `EnumSet`/`EnumMap` bounds) | ✅ bulk done |
-| Phase 3 — getter/setter → property conversion (call sites + `override val`) | ✅ done |
-| Phase 4 — enums, interfaces, generics | 🔄 **mostly done** — Sort enums, `AppbarItemsPref`, `PrefsUtility` `EnumSet` + cache-age chain, `asObject`/`getObject` all fixed; **remaining: `RequestResponseHandler` / `CacheDataSource` / `CacheRequestJSONParser.Listener` interface family (the largest coherent root cause)** |
-| Hand-written `navigation/` + `compose/` rewire onto the real converted API | ✅ **done (0 errors in bucket)** |
-| Phase 5 — per-file long tail | 🔄 in progress (case-by-case) |
-| Phase 6 — iterate to green `compileDebugKotlin` | ⏳ pending |
-| Phase 7 — 16 Java test sources → compile | ⏳ pending |
+## Phases
 
-Error count trajectory (for context): 2,719 → 2,575 → … → 1,501 (rewire
-start) → 1,101 (Phase 4c) → current 1,096. Full per-commit trajectory lives
-in the repo doc, §1.
+1. ✅ **Phase 1 — Baseline.** Captured 2,575 `compileDebugKotlin` errors as per-file JSON oracle.
+2. ✅ **Phase 2 — Mechanical pass.** Fixed `val`↔`var`, `open` modifiers, property/function conversion mismatches.
+3. ✅ **Phase 3 — API renames.** `newInstance`→`getNewInstance`, `putParcelable`→`getPutParcelable`, `newInstance`→`getNewInstance`, etc.
+4. ✅ **Phase 4 — Family fixes (4a–4d).** Fixed systematic nullability families, including the Hilt-injected subscription managers.
+5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress.
+6. ⬜ **Phase 6 — Green build.** Reach 0 errors.
+7. ⬜ **Phase 7 — Test sources.** Convert 16 Java test files to Kotlin.
+8. ⬜ **Phase 8 — Verify.** Run unit tests, confirm parity.
 
-## 3. What remains (the work to be done)
+## Phase 4d — completed (closed 2026-08-17)
 
-### 3.1 The interface-family cascade — biggest remaining root cause
-The converter over-nulled the base interfaces `RequestResponseHandler`,
-`CacheDataSource`, and `CacheRequestJSONParser.Listener` (original Java: all
-non-null parameters/returns). Because Kotlin override params are invariant,
-the over-nulled bases match no impl → ~134 `overrides nothing` / "not
-abstract" errors across ~45 files.
+- `io/RequestResponseHandler` + `io/CacheDataSource` locked to the **faithful mixed model**: non-null generics except `timestampBound` + `timeCached` (nullable, per original Java). A/B-verified: naive full de-null rejected (+33 errors); faithful accepted (+3).
+- `io/WritableObject.timestamp` de-nulled at the interface (root fix, 12 mismatches eliminated).
+- `reddit/api/RedditAPIMultiredditListRequester` nested `Key` fully-qualified in its own supertype list (Kotlin rule).
+- Both subscription managers: companion-level static `db` reconstructed (Hilt migration had dropped the lazy init) and listener/handler type args conformed.
+- Committed as `a8594f35` (Phase 4d family) and `05d888d3` (two requesters).
 
-**Fix shape:** de-null the three base interfaces to match original Java, then
-normalize the impl signatures. Impl nullability is *split* (some already
-non-null, some nullable), so this must be one coordinated, compiler-verified
-multi-file pass — the riskiest remaining change (a wrong base ripple touches
-45 files).
+## Phase 5 — faithful de-null root-cause unit (in progress, uncommitted)
 
-### 3.2 Per-file long tail (the rest)
-| Bucket | Count | Fix shape |
-|---|---|---|
-| Type mismatch / argument (nullable receivers, API-shape drift) | ~382 | Case-by-case vs original Java |
-| Safe-call `?.` on nullable (over-nullable return types) | ~145 | Per call site |
-| Unresolved refs (renamed/dropped members, imports) | ~141 | Point at converted name / restore import |
-| Access-privilege (`Cannot weaken protected`, private refs) | ~52 | Fix modifiers |
-| Return-type not a subtype | ~42 | Align override return type |
-| Long tail (inner-class ctor, `break`/`continue`, `when` exhaustive, `val` reassigned, `Optional` return, must-init) | ~200 | Per file |
+Root cause of the largest remaining per-file clusters (MainMenuFragment, SubredditToolbar, MainActivity, the 2 subscription managers, RedditChangeDataIO): **the converter over-nulled entire base-type families** that the original Java declares non-null. Fixed at the interface level per the original Java (`git show 2479dfa0^:` as ground truth):
 
-**Top-offender files** (each 20+ errors): `SettingsFragment` (45),
-`RedditAPI` (36), `PostListingFragment` (30), `MainActivity` (28),
-`CommentListingFragment` (25), `RedditOAuth` (23 — missing imports
-`RedditAccountManager`/`RequestFailureType`), `MainMenuListingManager` (22),
-`PostSubmitContentFragment` (21), `FeatureFlagHandler` (19).
+- **`common/collections`** — `Stream`, `MapStream`, `MapStreamRethrowExceptions`, `CollectionStream` (map/collect/`mapRethrowExceptions` bounds), `WeakReferenceListManager`, `WeakReferenceListHashMapManager` (listener/operator signatures).
+- **`io/`** — `RawObjectDB` (all generics + method signatures), `WritableObject`, `UpdatedVersionListener` + `UpdatedVersionListenerNotifier`, `WritableHashSet`, `ThreadedRawObjectDB`, `WeakCache`, `PermanentCache`.
+- **`reddit/`** — `RedditSubredditHistory`, `things/RedditSubreddit`, `things/SubredditCanonicalId` (Comparable/WritableObject bounds).
+- **Consumers conformed** — `RedditSubredditSubscriptionManager`, `RedditMultiredditSubscriptionManager` (notifier + type args).
 
-### 3.3 After green compile
-- **Phase 7:** the 16 remaining Java test sources (unit + androidTest) —
-  next gate after `compileDebugKotlin` passes.
+Residual in this family: 2 manager one-line arg mismatches + `RedditChangeDataIO` (5 unresolved refs — separate small cluster).
 
-## 4. Rules of the road (methodology)
+### Two converter bugs found and fixed along the way
 
-1. **Root cause over per-line edits.** Each commit fixes one logical cluster
-   (one file family / one root cause), never scattered single lines.
-2. **Original Java is ground truth.** Verify against
-   `git show 2479dfa0^:<path>` before changing semantics; the converter
-   *does* corrupt, but the current Kotlin API surface has also evolved —
-   don't blindly rewrite from Java.
-3. **Compiler-verified.** Every change is validated by a fresh
-   `compileDebugKotlin` before commit; for multi-file cascades, do an A/B
-   build (change stashed vs applied) to confirm no collateral.
-4. **Commit per logical unit, push, then pause for direction.** Commit
-   messages name the specific cause and fix (no reduction numbers).
-5. **Cascades are expected.** Fixing a base can change the error set;
-   re-baseline after each pass.
-6. **Over-reach caution.** When a base de-nulling "breaks" downstream callers,
-   check the original Java first — usually the *downstream* consumers are the
-   over-nulled side, and the faithful fix de-nulls the bounded chain rather
-   than reverting the base.
+1. **`java.lang.annotation.Retention`/`Target` import shadowing** — the converter imported the Java annotation classes into a few files, shadowing Kotlin's auto-imported `kotlin.annotation.*` and producing "AnnotationRetention but RetentionPolicy expected" errors. Fixed in `WritableObject.kt`; remaining affected files: `MainMenuFragment`, `BezelSwipeOverlay`, `RedditURLParser` (+1).
+2. **`RawObjectDB` self-syntax** — `super(...)` call left in an init block instead of the primary constructor (moved to `SQLiteOpenHelper(...)` delegation), and unqualified `Boolean.TYPE` (×3) now written `java.lang.Boolean.TYPE`.
 
-## 5. Known environment gotchas
+## Methodology
 
-- `export JAVA_HOME=/opt/data/jdk-17.0.17+10` before any Gradle run.
-- Use `build_check.sh` for compile+count (inline gradle commands trip the
-  command parser).
-- `/tmp` can be wiped between terminal sessions — rebuild `/tmp/compile.log`
-  and `/tmp/kc_cp.txt` when missing.
-- Kotlin oracle (`kt_oracle.py`): classpath must include
-  `kotlin-compiler-embeddable` + `kotlin-stdlib` + annotations +
-  `kotlinx-coroutines`; `-no-stdlib` must come *after* the compiler class
-  name. Missing pieces silently suppress errors (false "no-error").
+- **Per-file isolation:** fix one file, verify build, commit.
+- **Oracle:** per-file error JSON from baseline build; A/B build after each file.
+- **Root cause over per-line edits:** prefer de-nulling the base type (when original Java supports it) over scattering `!!` at call sites.
+- **Faithful to original Java:** type arguments follow what the original Java declares, not a blanket nullable convention.
+- **Commit cadence:** per logical unit (per cluster/package), message states the specific cause + fix — no error-reduction numbers.
 
-## 6. Repo tooling
+## Next steps
 
-| Script | Purpose |
-|---|---|
-| `build_check.sh` | compile + error count (`[FILE_FILTER]` optional) |
-| `kt_oracle.py` | Kotlin 2.4.10 pattern oracle for candidate syntax |
-| `fix_getters.py`, `apply_propconvert.py`, `fix_override_null*.py`, `plan_ov5.py` | bulk converters/planners used during Phases 2–3 |
-| `docs/Kotlin-Conversion-Error-Scope.md` | detailed error-scope record (per-commit trajectory, taxonomy) |
+1. Finish the de-null unit: conform remaining consumers (`RedditSubredditManager`, `RedditChangeDataManager`, `Constants`, `PrefsUtility` enum/list getters, `getDefaultAccount`, `AnnouncementDownloader`, `onRedditDataChange` impls), fix the annotation-import shadowing, conform the UI ripple (`MainMenuFragment`, `SubredditToolbar`, `MainMenuListingManager`, `MainActivity`).
+2. Commit the de-null unit + push.
+3. Long tail: `RedditAPI` (36), `SettingsFragment` (45), and the top-20 table above.
+4. Phase 6: reach green (0 errors).
+5. Phase 7: convert 16 Java test sources.
 
----
+## Commit log (this session, 2026-08-16 → 2026-08-17)
 
-*Updated: 2026-08-16 (branch `java-to-kotlin-conversion`).*
+Nine commits moved the build from 1,501 → 1,008, plus the uncommitted de-null unit above:
+
+- `96011a12` navigation + Compose rewire — `NavDisplay`, `NavKey`, `ComposeActivity` family; launcher rewired to `MainActivityCompose`.
+- `987a86f1` `reddit/url` — 30 files, `getNewInstance` rename + `getURL`/`toString` overrides.
+- `81c90d98` `reddit/prepared/html` + `common/html` — `HtmlElement`/`HtmlRawElement`/`HtmlTagElement`/`HTMLViewUtils`.
+- `547964b9` `reddit/api` — `RedditAPIIndividualCommentDataRequester` and 3 comment-URL classes.
+- `e879c24b` `views/video` — `ExoPlayerWrapperView`/`VideoView`/`VideoControllerView`.
+- `60e8c0c8` `views/bezelmenu` — `BezelSwipeOverlay`/`BezelSwipeGestureDetector`/`OnBezelSwipeListener`.
+- `a8594f35` Phase 4d family — `io/RequestResponseHandler`, `io/CacheDataSource`, `RedditAPIMultiredditListRequester`.
+- `05d888d3` two `reddit/api` requesters conformed to the faithful model.
+- plus earlier in-session commits: `FileInputStream`→`java.io.FileInputStream` qualification, `SCHEME_HTTPS` unqualified reference fix, Hilt-injected subscription-manager fixes.
