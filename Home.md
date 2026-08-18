@@ -4,38 +4,38 @@
 
 ## Build status
 
-| Metric | Value (2026-08-17) |
+| Metric | Value (2026-08-18) |
 |--------|-------------------|
-| Current build errors | **838** |
+| Current build errors | **786** |
 | Baseline (2026-08-16) | 2,575 |
-| Reduction | **−1,737 (67%)** |
+| Reduction | **−1,789 (70%)** |
 | Source files (main) | 498 .kt, 0 .java (100% Kotlin) |
 | Source files (test) | 16 .java to convert (12 in `src/test`, 4 in `src/androidTest`); 16 .kt already present |
 
-Top 20 files by current error count (2026-08-17):
+Top 20 files by current error count (2026-08-18):
 
 | File | Errors |
 |------|--------|
-| `reddit/RedditAPI.kt` | 32 |
-| `activities/MainActivity.kt` | 30 |
-| `fragments/PostListingFragment.kt` | 30 |
-| `adapters/MainMenuListingManager.kt` | 28 |
-| `fragments/CommentListingFragment.kt` | 25 |
-| `reddit/api/RedditOAuth.kt` | 23 |
-| `common/FeatureFlagHandler.kt` | 19 |
+| `activities/MainActivity.kt` | 28 |
+| `fragments/PostListingFragment.kt` | 27 |
+| `adapters/MainMenuListingManager.kt` | 27 |
+| `fragments/CommentListingFragment.kt` | 24 |
 | `fragments/postsubmit/PostSubmitContentFragment.kt` | 19 |
+| `common/FeatureFlagHandler.kt` | 19 |
 | `views/imageview/ImageViewDisplayListManager.kt` | 18 |
-| `reddit/url/SubredditPostListURL.kt` | 17 |
 | `views/RedditCommentView.kt` | 17 |
-| `fragments/MainMenuFragment.kt` | 16 |
-| `reddit/api/RedditPostActions.kt` | 15 |
-| `reddit/url/MultiredditPostListURL.kt` | 15 |
+| `reddit/url/SubredditPostListURL.kt` | 17 |
 | `views/video/ExoPlayerWrapperView.kt` | 15 |
+| `reddit/url/MultiredditPostListURL.kt` | 15 |
+| `reddit/api/RedditPostActions.kt` | 15 |
 | `reddit/prepared/html/HtmlRawElement.kt` | 14 |
-| `activities/ImageViewActivity.kt` | 12 |
-| `cache/CacheContentProvider.kt` | 12 |
+| `fragments/MainMenuFragment.kt` | 14 |
+| `views/imageview/BoundsHelper.kt` | 12 |
+| `views/SubredditToolbar.kt` | 12 |
+| `views/RedditPostView.kt` | 12 |
+| `reddit/RedditAPI.kt` | 12 |
 | `cache/CacheManager.kt` | 12 |
-| `fragments/UserProfileDialog.kt` | 12 |
+| `cache/CacheContentProvider.kt` | 12 |
 
 ## Phases
 
@@ -43,7 +43,7 @@ Top 20 files by current error count (2026-08-17):
 2. ✅ **Phase 2 — Mechanical pass.** Fixed `val`↔`var`, `open` modifiers, property/function conversion mismatches.
 3. ✅ **Phase 3 — API renames.** `newInstance`→`getNewInstance`, `putParcelable`→`getPutParcelable`, `newInstance`→`getNewInstance`, etc.
 4. ✅ **Phase 4 — Family fixes (4a–4d).** Fixed systematic nullability families, including the Hilt-injected subscription managers.
-5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit and the six build-repair units below are done; ~838 errors remain.
+5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the six earlier build-repair units, and the 2026-08-18 batch below are done; ~786 errors remain.
 6. ⬜ **Phase 6 — Green build.** Reach 0 errors.
 7. ⬜ **Phase 7 — Test sources.** Convert 16 Java test files to Kotlin.
 8. ⬜ **Phase 8 — Verify.** Run unit tests, confirm parity.
@@ -84,6 +84,17 @@ Six coherent, build-verified units closed the largest systemic error families:
 
 **Net: `overrides nothing` 58→38, `not abstract` 35→21, `cannot access` 26→13, `weaken access` 23→0, `Cannot import` (object-member) 13→0.** The adapter/Item family and the `RedditOAuth` singleton root causes are fully resolved; the remaining counts are the heterogeneous per-file long tail (RedditAPI, MainActivity, PostListingFragment, MainMenuListingManager, the URL classes, the image/view families).
 
+## Build-repair units (2026-08-18) — 838 → 786
+
+Two systemic fixes closed the largest remaining cross-file families, plus a script-consolidation cleanup:
+
+1. **`79923a46` — de-null Json wrapper base classes to faithful `@NonNull` form.** The converter over-nulled the `jsonwrap/` base-class members (and their getters) that the original Java declares non-null, which cascaded "null passed to non-null param" errors into every `RedditThing`-derived subclass and reader. De-nulled the base-class fields + accessors to the faithful `@NonNull` form (per the original Java), which cleared the downstream call sites that had been forced to null-guard.
+2. **`f130d8f8` — drop stray `import java.lang.annotation.Retention` (systemic) + `@IntDef` array-literal.** Two converter leftovers hit across files: (a) the Java annotation import shadowing Kotlin's auto-imported `kotlin.annotation.*` (the "AnnotationRetention but RetentionPolicy expected" family) was present beyond the single `WritableObject.kt` file fixed in the de-null unit — the remaining affected files were cleaned up here; and (b) `@IntDef` annotations emitted with a Java-style array-literal (`@IntDef({...})`), which Kotlin rejects — rewritten to the valid `@IntDef({ A, B, C })` form.
+3. **`762c8892` — consolidate all build-fix scripts into `scripts/`.** The scattered scratch scripts (compile check, per-file error parsers, cluster analysis, the per-unit `fix_*.py` transforms, and the investigation one-offs) were gathered under the repo's `scripts/` folder so the tooling is versioned with the project.
+4. **`cd722e32` — prune one-off conversion scripts; keep reusable tooling.** Of the 115 scripts consolidated, 107 were single-cycle investigation/fix leftovers (stale `read_*` line-range dumps, one-off greps pinned to baseline commit `1d35f61e`, `fix_*.py` transforms whose target state is already committed, the `plan/map/apply_overrides` de-null pipeline, `argmismatch.json`, committed `__pycache__`). Removed them; kept the 8 with repeatable function (`build_check`, `verify_unit`, `summarize_compile`, `parse_errors`, `analyze_clusters`, `scope_analysis`, `blast_radius`, `blast_radius2`); gitignored `__pycache__/` + `*.pyc`.
+
+**Net (2026-08-18):** `java.lang.annotation.Retention` shadowing 0 across files, `@IntDef` array-literal form 0, Json wrapper base-null cascade resolved; build 838 → 786 across 167 files. The remaining counts are the heterogeneous per-file long tail (MainActivity, PostListingFragment, MainMenuListingManager, the URL classes, the image/view families).
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
@@ -94,16 +105,20 @@ Six coherent, build-verified units closed the largest systemic error families:
 
 ## Next steps
 
-1. `reddit/RedditAPI.kt` (32) — the `Uri.Builder?`/`JsonValue?` nullable-receiver cluster + `RequestFailureType`/`key`/`value` unresolved refs.
-2. `activities/MainActivity.kt` (28) + `adapters/MainMenuListingManager.kt` (27) + `fragments/PostListingFragment.kt` (27) — the large per-file leaf clusters (nullability, missing imports, a few listener overrides).
-3. The `reddit/url` overload-ambiguity cluster (SubredditPostListURL 17, MultiredditPostListURL 15, PostListingController 4) — `order`/`PostListingURL` member hiding.
+1. `activities/MainActivity.kt` (28) + `adapters/MainMenuListingManager.kt` (27) + `fragments/PostListingFragment.kt` (27) + `fragments/CommentListingFragment.kt` (24) — the large per-file leaf clusters (nullability, missing imports, a few listener overrides).
+2. The `reddit/url` overload-ambiguity cluster (SubredditPostListURL 17, MultiredditPostListURL 15, PostListingController 4) — `order`/`PostListingURL` member hiding.
+3. The image/video view families (ImageViewDisplayListManager 18, RedditCommentView 17, ExoPlayerWrapperView 15, BoundsHelper 12) and `common/FeatureFlagHandler` (19).
 4. Phase 6: reach green (0 errors).
 5. Phase 7: convert 16 Java test sources.
 
-## Commit log (recent, 2026-08-16 → 2026-08-17)
+## Commit log (recent, 2026-08-16 → 2026-08-18)
 
-Recent commits moved the build from 2,575 → 838 (−67%):
+Recent commits moved the build from 2,575 → 786 (−70%):
 
+- `cd722e32` prune one-off conversion scripts; keep the 8 reusable (drop stale `read_*`/`investigate*`/`fix_*.py`/overrides pipeline, `argmismatch.json`, `__pycache__`; gitignore `__pycache__/`+`*.pyc`).
+- `762c8892` consolidate all build-fix scripts into `scripts/`.
+- `f130d8f8` drop stray `import java.lang.annotation.Retention` (systemic) + fix `@IntDef` array-literal form.
+- `79923a46` de-null Json wrapper base classes to faithful `@NonNull` form.
 - `907eb77e` drop 7 Java-style instance-member imports (invalid in Kotlin).
 - `5c47a32e` restore `RedditOAuth` as an `object` (undo Hilt class conversion) + fix 7 in-file errors.
 - `dbaf1c47` de-null `GroupedRecyclerViewAdapter.Item` + `HeaderRecyclerAdapter` generics + `internal` nested members.
