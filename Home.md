@@ -6,9 +6,9 @@
 
 | Metric | Value (2026-08-18) |
 |--------|-------------------|
-| Current build errors | **658** |
+| Current build errors | **636** |
 | Baseline (2026-08-16) | 2,575 |
-| Reduction | **−1,917 (74%)** |
+| Reduction | **−1,939 (75%)** |
 | Source files (main) | 498 .kt, 0 .java (100% Kotlin) |
 | Source files (test) | 16 .java to convert (12 in `src/test`, 4 in `src/androidTest`); 16 .kt already present |
 
@@ -16,17 +16,16 @@ Top 20 files by current error count (2026-08-18):
 
 | File | Errors |
 |------|--------|
-| `fragments/CommentListingFragment.kt` | 24 |
 | `adapters/MainMenuListingManager.kt` | 24 |
 | `fragments/PostListingFragment.kt` | 20 |
 | `fragments/postsubmit/PostSubmitContentFragment.kt` | 19 |
+| `fragments/CommentListingFragment.kt` | 19 |
 | `common/FeatureFlagHandler.kt` | 19 |
 | `views/imageview/ImageViewDisplayListManager.kt` | 18 |
 | `reddit/url/SubredditPostListURL.kt` | 17 |
-| `views/RedditCommentView.kt` | 16 |
 | `views/video/ExoPlayerWrapperView.kt` | 15 |
 | `reddit/url/MultiredditPostListURL.kt` | 15 |
-| `reddit/RedditAPI.kt` | 13 |
+| `views/RedditCommentView.kt` | 14 |
 | `fragments/MainMenuFragment.kt` | 13 |
 | `activities/MainActivity.kt` | 13 |
 | `views/imageview/BoundsHelper.kt` | 12 |
@@ -36,6 +35,7 @@ Top 20 files by current error count (2026-08-18):
 | `activities/ImageViewActivity.kt` | 12 |
 | `views/SubredditToolbar.kt` | 11 |
 | `reddit/url/RedditURLParser.kt` | 10 |
+| `jp/tomorrowkey/android/gifplayer/GifDecoder.kt` | 10 |
 
 ## Phases
 
@@ -43,7 +43,7 @@ Top 20 files by current error count (2026-08-18):
 2. ✅ **Phase 2 — Mechanical pass.** Fixed `val`↔`var`, `open` modifiers, property/function conversion mismatches.
 3. ✅ **Phase 3 — API renames.** `newInstance`→`getNewInstance`, `putParcelable`→`getPutParcelable`, `newInstance`→`getNewInstance`, etc.
 4. ✅ **Phase 4 — Family fixes (4a–4d).** Fixed systematic nullability families, including the Hilt-injected subscription managers.
-5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the six earlier build-repair units, and the 2026-08-18 batches below are done; ~658 errors remain.
+5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the earlier build-repair units, and the 2026-08-18 batches below are done; ~636 errors remain.
 6. ⬜ **Phase 6 — Green build.** Reach 0 errors.
 7. ⬜ **Phase 7 — Test sources.** Convert 16 Java test files to Kotlin.
 8. ⬜ **Phase 8 — Verify.** Run unit tests, confirm parity.
@@ -107,6 +107,15 @@ Five more faithful-de-null root-cause units closed the largest remaining cross-f
 
 **Net (second batch):** build 786 → 658 across 141 files (−128, cumulative −1,917 / 74% from the 2,575 baseline). The default-account, controller-setter, `SessionChangeListener`, `onDataStreamComplete`, and `HtmlRawElement`-collection root causes are fully resolved; the remaining counts are the heterogeneous per-file long tail (CommentListingFragment, MainMenuListingManager, PostListingFragment, PostSubmitContentFragment, FeatureFlagHandler, the `reddit/url` classes, the image/video view families).
 
+## Build-repair units (2026-08-18, third batch) — 658 → 636
+
+Two more faithful-de-null root-cause units closed the `reddit/prepared` cache/data-flow and the render family:
+
+1. **`eaa38711` — de-null `RedditSubredditManager` data flow + JSON/stream callback timestamp family (658 → 644).** The converter over-nulled the subreddit cache surface: `WeakCache<SubredditCanonicalId?, RedditSubreddit?, RRError?>`, `ThreadedRawObjectDB`, `RawObjectDB`, `UpdatedVersionListener`, `MutableCollection<RedditSubreddit?>` (original Java: all non-null `WeakCache<SubredditCanonicalId, RedditSubreddit, RRError>`), which violated the `V : WritableObject<K>` bound (the 11 `RedditSubredditManager.kt` errors). That de-null exposed the rest of the subreddit data flow as over-nulled too: `subscriptionAction`'s `subredditId` param + anonymous handler type-args, `RedditSubreddit.name` (a `@WritableField` the original declares non-null), the list-requester's `toWrite`/`timestamp`, and the `CacheRequestJSONParser.Listener.onJsonParsed` / `onDataStreamAvailable` / `notifyDataStreamAvailable` base `timestamp` param (original Java: all `final TimestampUTC timestamp` non-null; 0 of the ~15 override bodies null-check it). De-nulled the manager's cache/DB wrappers + the data-flow call sites (RedditAPI, PostListingFragment) + the callback timestamp family (19 files) to faithful form; kept the `getSubreddit`/`getSubreddits` listener param nullable (the original Java callers pass `null` there) and added `?: ""` to the `name` parcel read (matching the field default).
+2. **`77a444a2` — de-null `RedditRenderableCommentListItem` render family (644 → 636).** The converter over-nulled the render family: the base interface's `getHeader`/`getAccessibilityHeader`/`getBody` had nullable `theme`/`changeDataManager` params and a nullable `View` return (original Java: non-null `final` params, non-null `View getBody`), `BaseBodyElement`'s `generateView` had a nullable `context` (original: non-null `final`), and the `HtmlRawElement`/`HtmlTextElement` `generateView` overrides had nullable `BaseActivity`/`theme`/`textColor`/`textSize` (original: non-null). The `RedditPreparedMessage` overrides carried the outlier nullable `getBody`. De-nulled the base + the `generateView` overrides and aligned `RedditPreparedMessage.getBody` to the faithful non-null `View` form.
+
+**Net (third batch):** build 658 → 636 across 138 files (−22, cumulative −1,939 / 75% from the 2,575 baseline). The `reddit/prepared` subreddit cache/data-flow and the render family are fully resolved; the remaining counts are the heterogeneous per-file long tail (MainMenuListingManager 24, PostListingFragment 20, PostSubmitContentFragment 19, CommentListingFragment 19, FeatureFlagHandler 19, the `reddit/url` classes, the image/video view families).
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
@@ -117,17 +126,19 @@ Five more faithful-de-null root-cause units closed the largest remaining cross-f
 
 ## Next steps
 
-1. `fragments/CommentListingFragment.kt` (24) + `adapters/MainMenuListingManager.kt` (24) + `fragments/PostListingFragment.kt` (20) — the large per-file leaf clusters (nullability, missing imports, a few listener overrides).
-2. The `reddit/url` overload-ambiguity cluster (SubredditPostListURL 17, MultiredditPostListURL 15, PostListingController 4) — `order`/`PostListingURL` member hiding.
-3. The image/video view families (ImageViewDisplayListManager 18, RedditCommentView 16, ExoPlayerWrapperView 15, BoundsHelper 12) and `common/FeatureFlagHandler` (19).
-4. `reddit/prepared` WritableObject bound family — `RedditSubreddit`/`SubredditCanonicalId` nullability vs `WeakCache`/`ThreadedRawObjectDB`/`RawObjectDB`/`UpdatedVersionListener` bounds.
+1. `adapters/MainMenuListingManager.kt` (24) + `fragments/PostListingFragment.kt` (20) + `fragments/postsubmit/PostSubmitContentFragment.kt` (19) + `fragments/CommentListingFragment.kt` (19) — the large per-file leaf clusters (nullability, missing imports, a few listener overrides).
+2. `common/FeatureFlagHandler.kt` (19) + the image/video view families (ImageViewDisplayListManager 18, SubredditPostListURL 17, ExoPlayerWrapperView 15, MultiredditPostListURL 15, RedditCommentView 14, BoundsHelper 12, RedditPostView 12).
+3. The `reddit/url` overload-ambiguity cluster (SubredditPostListURL 17, MultiredditPostListURL 15, PostListingController 4) — `order`/`PostListingURL` member hiding.
+4. `cache/` family (CacheManager 12, CacheContentProvider 12, PrioritisedDownloadQueue) + the remaining `views/webview`, `work/` long tail.
 5. Phase 6: reach green (0 errors).
 6. Phase 7: convert 16 Java test sources.
 
 ## Commit log (recent, 2026-08-16 → 2026-08-18)
 
-Recent commits moved the build from 2,575 → 658 (−74%):
+Recent commits moved the build from 2,575 → 636 (−75%):
 
+- `77a444a2` de-null `RedditRenderableCommentListItem` render family to faithful form.
+- `eaa38711` de-null `RedditSubredditManager` data flow + JSON/stream callback `timestamp` family to faithful form.
 - `b7bbe73f` de-null `HtmlRawElement`/`BodyElement` collection family to faithful `@NonNull` form.
 - `e2506438` de-null `CacheRequestCallbacks.onDataStreamComplete` `timestamp` to faithful form.
 - `29a0b241` de-null `SessionChangeListener` `type` param + `VH1Text.text` to faithful form.

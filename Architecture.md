@@ -119,7 +119,7 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 
 The data layer is converted and stable, and the new Compose
 `navigation/` + `compose/` UI is already wired to the real API — the
-remaining work is cleaning up the ~658 compile errors in the converted
+remaining work is cleaning up the ~636 compile errors in the converted
 *legacy* sources (fragments/activities, views, a few shared getters) so
 the whole hybrid app compiles green, after which the 16 Java test sources
 are the final gate.
