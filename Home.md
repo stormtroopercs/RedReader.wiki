@@ -6,9 +6,9 @@
 
 | Metric | Value (2026-08-18) |
 |--------|-------------------|
-| Current build errors | **636** |
+| Current build errors | **500** |
 | Baseline (2026-08-16) | 2,575 |
-| Reduction | **−1,939 (75%)** |
+| Reduction | **−2,075 (81%)** |
 | Source files (main) | 498 .kt, 0 .java (100% Kotlin) |
 | Source files (test) | 16 .java to convert (12 in `src/test`, 4 in `src/androidTest`); 16 .kt already present |
 
@@ -16,26 +16,26 @@ Top 20 files by current error count (2026-08-18):
 
 | File | Errors |
 |------|--------|
-| `adapters/MainMenuListingManager.kt` | 24 |
-| `fragments/PostListingFragment.kt` | 20 |
-| `fragments/postsubmit/PostSubmitContentFragment.kt` | 19 |
+| `adapters/MainMenuListingManager.kt` | 23 |
 | `fragments/CommentListingFragment.kt` | 19 |
-| `common/FeatureFlagHandler.kt` | 19 |
-| `views/imageview/ImageViewDisplayListManager.kt` | 18 |
-| `reddit/url/SubredditPostListURL.kt` | 17 |
+| `fragments/PostListingFragment.kt` | 18 |
+| `views/imageview/ImageViewDisplayListManager.kt` | 17 |
 | `views/video/ExoPlayerWrapperView.kt` | 15 |
-| `reddit/url/MultiredditPostListURL.kt` | 15 |
 | `views/RedditCommentView.kt` | 14 |
+| `fragments/postsubmit/PostSubmitContentFragment.kt` | 13 |
 | `fragments/MainMenuFragment.kt` | 13 |
 | `activities/MainActivity.kt` | 13 |
 | `views/imageview/BoundsHelper.kt` | 12 |
 | `views/RedditPostView.kt` | 12 |
 | `cache/CacheManager.kt` | 12 |
-| `cache/CacheContentProvider.kt` | 12 |
 | `activities/ImageViewActivity.kt` | 12 |
-| `views/SubredditToolbar.kt` | 11 |
-| `reddit/url/RedditURLParser.kt` | 10 |
 | `jp/tomorrowkey/android/gifplayer/GifDecoder.kt` | 10 |
+| `views/FlingableItemView.kt` | 9 |
+| `reddit/prepared/markdown/MarkdownParagraphGroup.kt` | 9 |
+| `reddit/prepared/RedditChangeDataManager.kt` | 9 |
+| `fragments/UserPropertiesDialog.kt` | 8 |
+| `adapters/RedditListingManager.kt` | 8 |
+| `views/RedditInboxItemView.kt` | 7 |
 
 ## Phases
 
@@ -43,7 +43,7 @@ Top 20 files by current error count (2026-08-18):
 2. ✅ **Phase 2 — Mechanical pass.** Fixed `val`↔`var`, `open` modifiers, property/function conversion mismatches.
 3. ✅ **Phase 3 — API renames.** `newInstance`→`getNewInstance`, `putParcelable`→`getPutParcelable`, `newInstance`→`getNewInstance`, etc.
 4. ✅ **Phase 4 — Family fixes (4a–4d).** Fixed systematic nullability families, including the Hilt-injected subscription managers.
-5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the earlier build-repair units, and the 2026-08-18 batches below are done; ~636 errors remain.
+5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the earlier build-repair units, and the 2026-08-18 batches below are done; ~500 errors remain.
 6. ⬜ **Phase 6 — Green build.** Reach 0 errors.
 7. ⬜ **Phase 7 — Test sources.** Convert 16 Java test files to Kotlin.
 8. ⬜ **Phase 8 — Verify.** Run unit tests, confirm parity.
@@ -116,6 +116,27 @@ Two more faithful-de-null root-cause units closed the `reddit/prepared` cache/da
 
 **Net (third batch):** build 658 → 636 across 138 files (−22, cumulative −1,939 / 75% from the 2,575 baseline). The `reddit/prepared` subreddit cache/data-flow and the render family are fully resolved; the remaining counts are the heterogeneous per-file long tail (MainMenuListingManager 24, PostListingFragment 20, PostSubmitContentFragment 19, CommentListingFragment 19, FeatureFlagHandler 19, the `reddit/url` classes, the image/video view families).
 
+### Build-repair units (2026-08-18, fourth batch — 636 → 500)
+
+Continued the faithful-de-null root-cause strategy; five commits closed four more systemic root causes:
+
+- **`51b65248` de-null `FingerTracker.FingerListener` callbacks + `mFingers` to faithful form.**
+  The `FingerListener` base interface was over-nulled to `onFingerDown(Finger?)`/`onFingerUp(Finger?)` and `mFingers` to `Array<Finger?>` (`arrayOfNulls`); the original Java declares `void onFingerDown(Finger finger)` / `void onFingerUp(Finger finger)` (non-null) and `private final Finger[] mFingers`. De-nulled the base + the `mFingers` init; the two overrides that had kept non-null (`VideoGestureHandler`/`ImageViewDisplayListManager`) now resolve and the nullable ones still satisfy the base (contravariance).
+
+- **`4fbae015` de-null core functional/`Optional` type family to faithful form** (largest unit of the batch).
+  The converter over-nulled the central `common/` functional types — `FunctionOneArgWithReturn.Param?`, `FunctionOneArgNoReturn.Param?`, `Consumer.T?` (original Java: plain non-null type params) — and mangled Java method references into SAM lambdas with dangling type-variable annotations (`{ obj: Param? -> ... }` → "Unresolved reference 'Param'"). It also over-nulled every `Optional<X?>` / `GenericFactory<X?, T?>` type argument across ~38 files (original `Optional<E>` / `GenericFactory<E, T>` never had nullable type args; `mValue` is the only nullable member). De-nulled the 4 interfaces, stripped the dangling annotations (faithful method-reference form), and de-nulled all `Optional`/`GenericFactory` type args.
+
+- **`6d8163b2` clean up last stragglers of the functional/`Optional` de-null.**
+  Five follow-on fixes completing the unit: `General.ignoreIOException`'s `GenericFactory<E, IOException?>` type arg, `SerializeUtils.fromConstant`'s `.toTypedArray().length` (Kotlin arrays use `.size`), `RedditFlairChoice.fromJsonList`'s inner `ArrayList<RedditFlairChoice?>` + `Optional.empty/of<MutableList<RedditFlairChoice?>?>()`, and a dangling `E?` lambda annotation in `SubredditSearchQuickLinks`.
+
+- **`07298f14` fix `PostListingURL` `order` shadowing + nullable override returns in the `reddit/url` listing classes.**
+  The base `PostListingURL` declares `open val order: PostSort?` (from the Java `getOrder()`), but `SubredditPostListURL`/`MultiredditPostListURL` re-declared `order` as a plain constructor property *and* added a recursive `override val order get() = order` — two `order` properties collided ("Conflicting declarations" + every `order` use became "Overload resolution ambiguity"). The constructor property is now `override val order` (faithful: it *is* the override of the base open val) and the recursive getter is gone. Also de-nulled the overrides' `humanReadablePath(): String?` / `humanReadableName(...): String?` returns (base `RedditURL` declares them non-null `String`).
+
+- **`d777d723` de-null string-set prefs accessors to faithful form.**
+  `PrefsUtility.getStringSet` returned over-nulled `MutableSet<String>?` (original Java: non-null `Set<String>`), `SharedPrefsWrapper.getStringSet`/`Editor.putStringSet` used `MutableSet<String?>?` element types (original: `Set<String>`), and `FeatureFlagHandler`'s private `getStringSet` + `getAndSetFeatureFlag` params / `AppbarItemStrings.returnValue` followed suit. Also `featureFlag.id` (nested enum private `id`, inaccessible from the outer Kotlin class) → the existing `getId()`. `FeatureFlagHandler.kt` is now at 0 errors.
+
+**Net (fourth batch):** build 636 → 500 across 125 files (−136, cumulative −2,075 / 81% from the 2,575 baseline). The `FingerTracker`, core functional/`Optional`, `reddit/url` listing, and string-set-prefs root causes are fully resolved; the remaining counts are the heterogeneous per-file long tail (MainMenuListingManager 23, CommentListingFragment 19, PostListingFragment 18, the image/video view families, PostSubmitContentFragment 13, MainMenuFragment 13, MainActivity 13).
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
@@ -126,17 +147,22 @@ Two more faithful-de-null root-cause units closed the `reddit/prepared` cache/da
 
 ## Next steps
 
-1. `adapters/MainMenuListingManager.kt` (24) + `fragments/PostListingFragment.kt` (20) + `fragments/postsubmit/PostSubmitContentFragment.kt` (19) + `fragments/CommentListingFragment.kt` (19) — the large per-file leaf clusters (nullability, missing imports, a few listener overrides).
-2. `common/FeatureFlagHandler.kt` (19) + the image/video view families (ImageViewDisplayListManager 18, SubredditPostListURL 17, ExoPlayerWrapperView 15, MultiredditPostListURL 15, RedditCommentView 14, BoundsHelper 12, RedditPostView 12).
-3. The `reddit/url` overload-ambiguity cluster (SubredditPostListURL 17, MultiredditPostListURL 15, PostListingController 4) — `order`/`PostListingURL` member hiding.
-4. `cache/` family (CacheManager 12, CacheContentProvider 12, PrioritisedDownloadQueue) + the remaining `views/webview`, `work/` long tail.
-5. Phase 6: reach green (0 errors).
-6. Phase 7: convert 16 Java test sources.
+1. `adapters/MainMenuListingManager.kt` (23) + `fragments/CommentListingFragment.kt` (19) + `fragments/PostListingFragment.kt` (18) + `fragments/postsubmit/PostSubmitContentFragment.kt` (13) + `fragments/MainMenuFragment.kt` (13) + `activities/MainActivity.kt` (13) — the large per-file leaf clusters (nullability, missing imports, a few listener overrides).
+2. The image/video view families (ImageViewDisplayListManager 17, ExoPlayerWrapperView 15, RedditCommentView 14, BoundsHelper 12, RedditPostView 12, FlingableItemView 9) + `cache/CacheManager.kt` (12) + `jp/tomorrowkey/android/gifplayer/GifDecoder.kt` (10).
+3. The `reddit/prepared/markdown` (MarkdownParagraphGroup 9) + `redditChangeDataManager` (9) + remaining `views/webview`, `work/` long tail.
+4. Phase 6: reach green (0 errors).
+5. Phase 7: convert 16 Java test sources.
+6. Phase 8: verify.
 
 ## Commit log (recent, 2026-08-16 → 2026-08-18)
 
-Recent commits moved the build from 2,575 → 636 (−75%):
+Recent commits moved the build from 2,575 → 500 (−81%):
 
+- `d777d723` de-null string-set prefs accessors to faithful form.
+- `07298f14` fix `PostListingURL` `order` shadowing + nullable override returns in the `reddit/url` listing classes.
+- `6d8163b2` clean up last stragglers of the functional/`Optional` de-null.
+- `4fbae015` de-null core functional/`Optional` type family to faithful form.
+- `51b65248` de-null `FingerTracker.FingerListener` callbacks + `mFingers` to faithful form.
 - `77a444a2` de-null `RedditRenderableCommentListItem` render family to faithful form.
 - `eaa38711` de-null `RedditSubredditManager` data flow + JSON/stream callback `timestamp` family to faithful form.
 - `b7bbe73f` de-null `HtmlRawElement`/`BodyElement` collection family to faithful `@NonNull` form.
