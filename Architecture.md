@@ -83,6 +83,11 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 - **DI:** Hilt 2.60.1 throughout — `@HiltAndroidApp` application,
   `@HiltViewModel` view models, `@Inject` constructors, three
   `@InstallIn(SingletonComponent)` modules in `di/`.
+  Note: `reddit/api/RedditOAuth` deliberately stays a Kotlin `object`
+  (not a Hilt `@Inject` class) — its ~74 call sites are static-style
+  `RedditOAuth.method(...)` / object-member imports and it has zero DI
+  sites; the original Java was a `public static` utility class. An earlier
+  "modernize to Hilt" commit was reverted (`5c47a32e`).
 - **Persistence:** three mechanisms — Room 2.8.0 (`database/`), the
   `io/` `RawObjectDB`/`WritableHashSet` object store, and the HTTP `cache/`;
   plus `SharedPreferences` via `common/PrefsUtility`.
@@ -114,7 +119,7 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 
 The data layer is converted and stable, and the new Compose
 `navigation/` + `compose/` UI is already wired to the real API — the
-remaining work is cleaning up the ~882 compile errors in the converted
+remaining work is cleaning up the ~838 compile errors in the converted
 *legacy* sources (fragments/activities, views, a few shared getters) so
 the whole hybrid app compiles green, after which the 12 Java test sources
 are the final gate.
