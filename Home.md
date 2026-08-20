@@ -4,38 +4,38 @@
 
 ## Build status
 
-| Metric | Value (2026-08-18) |
+| Metric | Value (2026-08-19) |
 |--------|-------------------|
-| Current build errors | **500** |
+| Current build errors | **186** |
 | Baseline (2026-08-16) | 2,575 |
-| Reduction | **−2,075 (81%)** |
+| Reduction | **−2,389 (93%)** |
 | Source files (main) | 498 .kt, 0 .java (100% Kotlin) |
 | Source files (test) | 16 .java to convert (12 in `src/test`, 4 in `src/androidTest`); 16 .kt already present |
 
-Top 20 files by current error count (2026-08-18):
+Top 20 files by current error count (2026-08-19):
 
 | File | Errors |
 |------|--------|
-| `adapters/MainMenuListingManager.kt` | 23 |
-| `fragments/CommentListingFragment.kt` | 19 |
-| `fragments/PostListingFragment.kt` | 18 |
-| `views/imageview/ImageViewDisplayListManager.kt` | 17 |
-| `views/video/ExoPlayerWrapperView.kt` | 15 |
-| `views/RedditCommentView.kt` | 14 |
-| `fragments/postsubmit/PostSubmitContentFragment.kt` | 13 |
-| `fragments/MainMenuFragment.kt` | 13 |
-| `activities/MainActivity.kt` | 13 |
-| `views/imageview/BoundsHelper.kt` | 12 |
-| `views/RedditPostView.kt` | 12 |
 | `cache/CacheManager.kt` | 12 |
+| `activities/MainActivity.kt` | 12 |
 | `activities/ImageViewActivity.kt` | 12 |
-| `jp/tomorrowkey/android/gifplayer/GifDecoder.kt` | 10 |
-| `views/FlingableItemView.kt` | 9 |
-| `reddit/prepared/markdown/MarkdownParagraphGroup.kt` | 9 |
-| `reddit/prepared/RedditChangeDataManager.kt` | 9 |
-| `fragments/UserPropertiesDialog.kt` | 8 |
 | `adapters/RedditListingManager.kt` | 8 |
-| `views/RedditInboxItemView.kt` | 7 |
+| `reddit/RedditPostListItem.kt` | 4 |
+| `reddit/RedditAPI.kt` | 4 |
+| `common/PrefsBackup.kt` | 4 |
+| `activities/MainActivityCompose.kt` | 4 |
+| `work/NewMessageWorker.kt` | 3 |
+| `listingcontrollers/PostListingController.kt` | 3 |
+| `common/Optional.kt` | 3 |
+| `common/LinkHandler.kt` | 3 |
+| `common/Alarms.kt` | 3 |
+| `cache/PrioritisedDownloadQueue.kt` | 3 |
+| `activities/InboxListingActivity.kt` | 3 |
+| `activities/CommentListingActivity.kt` | 3 |
+| `work/WorkManagerInitializer.kt` | 2 |
+| `reddit/SubredditDetails.kt` | 2 |
+| `reddit/APIResponseHandler.kt` | 2 |
+| `di/NetworkModule.kt` | 2 |
 
 ## Phases
 
@@ -43,7 +43,7 @@ Top 20 files by current error count (2026-08-18):
 2. ✅ **Phase 2 — Mechanical pass.** Fixed `val`↔`var`, `open` modifiers, property/function conversion mismatches.
 3. ✅ **Phase 3 — API renames.** `newInstance`→`getNewInstance`, `putParcelable`→`getPutParcelable`, `newInstance`→`getNewInstance`, etc.
 4. ✅ **Phase 4 — Family fixes (4a–4d).** Fixed systematic nullability families, including the Hilt-injected subscription managers.
-5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the earlier build-repair units, and the 2026-08-18 batches below are done; ~500 errors remain.
+5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the earlier build-repair units, and the 2026-08-18/19 batches below are done; 186 errors remain.
 6. ⬜ **Phase 6 — Green build.** Reach 0 errors.
 7. ⬜ **Phase 7 — Test sources.** Convert 16 Java test files to Kotlin.
 8. ⬜ **Phase 8 — Verify.** Run unit tests, confirm parity.
@@ -137,6 +137,25 @@ Continued the faithful-de-null root-cause strategy; five commits closed four mor
 
 **Net (fourth batch):** build 636 → 500 across 125 files (−136, cumulative −2,075 / 81% from the 2,575 baseline). The `FingerTracker`, core functional/`Optional`, `reddit/url` listing, and string-set-prefs root causes are fully resolved; the remaining counts are the heterogeneous per-file long tail (MainMenuListingManager 23, CommentListingFragment 19, PostListingFragment 18, the image/video view families, PostSubmitContentFragment 13, MainMenuFragment 13, MainActivity 13).
 
+## Build-repair units (2026-08-19) — 500 → 186
+
+Twelve commits across the 2026-08-19 session cleared the entire `views` cluster, the `views/glview` + `views/imageview` families, the `reddit/prepared/markdown` subpackage, the `reddit/prepared/common` functional fixups, the `io` change-data wiring, and the `fragments` + `reddit/url` clusters. Build went 500 → 186 (cumulative −2,389 / 93% from the 2,575 baseline).
+
+1. **`65b3401b` — de-null `UpdateNotifier` + `BaseActivity` base signatures to faithful form.** The converter over-nulled the `UpdateNotifier` interface (E type param, `addListener`/`removeListener` args, the internal `LinkedList<WeakReference<E>>`, and the abstract `notifyListener` — original Java: all non-null E), breaking `RedditAccountManager`'s `UpdateNotifier<RedditAccountChangeListener>` override. De-nulled the interface to faithful form. Also `BaseActivity.onActivityResult`'s permissions array de-nulled to `Array<String>`, and `RefreshableActivity`/`BaseActivity` `onSharedPreferenceChangedInner`'s prefs/key/changedKey params de-nulled (original Java non-null).
+2. **`e2fe59db` — drop trailing parens at property-call sites (7).** The converter turned Java `isX()`/`getX()` getters into Kotlin `val` properties but left call sites invoking them as functions: `RedditCommentListItem.isComment`, `RedditFlairChoice.isEmpty`, `RRGLRenderable.isAnimating`, and `Optional.isPresent` are all `val` properties — the call sites read `item.isComment()` / `flair.isEmpty()` / `mScene!!.isAnimating()` / `file.isPresent()` and failed with "Expression of type Boolean cannot be invoked as a function". Removed the spurious parens at the seven affected call sites.
+3. **`3fcfc2fb` — de-null MainMenu listing + subscription-list prefs accessors to faithful form.** `PrefsUtility.pref_pinned_subreddits` / `pref_blocked_subreddits` / `pref_subreddits_list` / `pref_menus_mainmenu_shortcutitems` were over-nulled (original Java: non-null `List<SubredditCanonicalId>` / `List<String>` / `EnumSet<MainMenuShortcutItems>`); `MainMenuListingManager.setSubreddits`/`setMultireddits` took `MutableCollection` (original: immutable `Collection<...>`); the `mMultiredditHeaderItem` field, the two `Collections.sort` type args, and the `setSubredditsError`/`setMultiredditsError` `ErrorView` params followed suit. De-nulled to faithful form, closing the MainMenuListingManager cluster.
+4. **`82fbd74c` — restore `RedditChangeDataIO` to faithful static-singleton form + wiring.** A Hilt-conversion pass had botched `RedditChangeDataIO` into an orphaned `@ViewModelScoped` class: nothing in any DI module provided it, `runInitialReadInThisThread()`/`getInstance()` had zero callers, the `mContext` and dataFileLocation/dataFileWriteTmpLocation refs were dangling, and the static `notifyUpdateStatic()` entry point was dropped. Restored the original Java shape — private-constructor class with static `INSTANCE` singleton, `getInstance(context)`, and `notifyUpdateStatic()` (with the `STATIC_UPDATE_PENDING` latch) — so the non-Hilt `RedditChangeDataManager` can request a flush.
+5. **`2da70eef` — restore `HtmlRawElementInlineErrorMessage` to faithful abstract-class form.** The original Java was `public abstract class HtmlRawElementInlineErrorMessage extends HtmlRawElement` with a private constructor and static `create`/`appendError` methods; the initial conversion collapsed it into an `object` with instance functions. Converted back to `abstract class` with a `companion object` holding the `create`/`appendError` functions so the type shape matches the original.
+6. **`04015278` — fix `views/imageview` cluster (CoordinateHelper, MultiScaleTileManager, ImageViewDisplayListManager).** `CoordinateHelper`: the converter dropped `setScale()` (leaving only a raw `scale` property) and collapsed the no-arg `getPositionOffset()` into the result-out-param overload, and over-nulled `translateScreen()` — restored `setScale()` and de-nulled `translateScreen()` to match the original Java; offset callers now use the `positionOffset` property. `MultiScaleTileManager`: constructor (imageTileSource/thread/listener) de-nulled to non-null (the loader ctor they feed already requires non-null). `ImageViewDisplayListManager` conformed to the restored base signatures.
+7. **`c92e063b` — fix `views/glview` renderable hierarchy (RRGLRenderable base + Scale/Translation/Blend).** The Java `isAdded()`/`isVisible()`/`isAnimating()` methods became Kotlin `val` properties but call sites in `RRGLRenderableGroup`/`RRGLRenderableTexturedQuad` still used the function form — converted to property access. `startRender()` on `RRGLRenderable` was over-nulled (`RRGLMatrixStack?`) though its body passes the stack straight to the non-null abstract `renderInternal()` — de-nulled to `RRGLMatrixStack`.
+8. **`ef14da98` — fix `reddit/prepared/markdown` subpackage converter artifacts + over-nulled types.** `MarkdownParser`: `parse()` takes non-null `CharArray` (faithful to Java), lines built with `Array()` instead of `arrayOfNulls`, the missing no-op `else` branch for the EMPTY case in the inner type switch added, `outputParagraphs` is `ArrayList<MarkdownParagraph>` (Java held non-null). `MarkdownParagraph`: `type` non-null, `links` non-null `MutableList<Link>`, `Link.title`/`url` de-nulled (Java fields are plain), `val j` → `var j` in the URL loop (j is reassigned — the converter dropped the mutation), and when-branches compare against `' '.code`/`'('.code`/`')'.code` because Java tokens are ints (char-literal branches never matched). `MarkdownParagraphGroup`: `paragraph.raw` nullable for EMPTY paragraphs (restored), and the `CODE` branches' null-guard logic corrected.
+9. **`b79a54d0` — fix `mapIfNotNull` call sites + `RedditParsedComment` flair scoping.** `UnaryOperator` declared as `fun interface` (so `UrlEncodedString::decoded`, now a property, can no longer be used as a SAM reference); `RedditPreparedMessage`/`NewMessageChecker` pass the decoded mapper as an explicit lambda at every `mapIfNotNull` call site. `RedditParsedComment.getFlairEmotes` takes `List<MaybeParseError<FlairEmoteData>>` (non-null list element, faithful to Java); inside the `CacheRequestCallbacks.runOnUiThread` runnable, the local `val flair` in the outer scope shadows the member — disambiguated with `this@RedditParsedComment.flair`.
+10. **`56c34f66` — fix `views` cluster (comment/post/inbox item views, video, webview, liststatus).** `RedditCommentListItem.asComment()`/`asLoadMore()` de-nulled to non-null returns (the Java methods throw on a non-comment / non-load-more item, so they are total and non-null) — fixes the cascade of 'nullable receiver' and 'argument type mismatch' errors in `RedditCommentView`, `LoadMoreCommentsView`, `CommentListingRequest`, `CommentListingFragment`, and `FilteredCommentListingManager`. `FlingableItemView`/`RedditPostView`/`IndentView`/`ExoPlayerWrapperView`: the converter wrapped the TypedArray read in a `run { }` block — a local scope that cannot initialize the enclosing member `val` fields (rrIconFfLeft/Right/Tick, rrPostTitleCol/ReadCol, mLineBuffer, mTimeTextView/mSpeedTextView); unwrapped so the member fields initialize. The `RRChoreographer` singleton pattern was restored where the converter had inlined it, and the `mPost`/`mRequest` field usages conformed.
+11. **`aba70762` — fix converter nullability drift in the `reddit/url` cluster.** Base `RedditURL.generateJsonUri()` declared non-null `Uri` though the Java base is an unannotated platform type and `OpaqueSharedURL` returns null — declared `Uri?` and asserted (`generateJsonUri()!!`) in the base `toString()`/`humanReadablePath()` which never observe null. `parseProbablePostListing`/`parseProbableCommentListing` fallbacks now pass `uri!!` to the `UnknownPostListURL`/`UnknownCommentListURL` constructors (Java passes a non-null `Uri`). `PostListingURL.after()`/`limit()` and `CommentListingURL.after()`/`limit()` declared to return nullable though every implementation returns a non-null instance — abstracts made non-null to match Java. `SearchPostListURL.order` shadowed the base `PostListingURL.order` without the `override` modifier — declared `override var order` (secondary constructors still assign it) so it overrides the base getter as the Java field did, and `when(order)` gained the `else -> {}` branch for statement exhaustiveness. `UserProfileURL.username` was `String?` though Java's field is `@NonNull` — de-nulled, `humanReadableName()` de-nulled (base returns `String`), and `parse()` builds `Array<String>` pathSegments (Java `String[]`). `UserCommentListingURL.parse()` likewise builds `Array<String>`; `PostCommentListingURL.deconstruct()` asserts the query parameter before `PostCommentSort.lookup()` (Java passes a non-null String to the non-null lookup); `PostCommentListingURL.humanReadableName()` returns `String` (base type).
+12. **`921220c9` — fix converter nullability drift in the `fragments` cluster + comment-listing chain.** `PostListingFragment`: `mPostListingURL` is `@NonNull` in Java — asserted (`mPostListingURL!!`) where its `generateJsonUri()`/`after()`/as-cast results feed non-null parameters; the `subreddit` field is `@Nullable` — captured `this@PostListingFragment.subreddit` in the async Runnable so the smart-cast on the local survives (no concurrent-mutation smart cast on the mutable property); `listing.children` is `ArrayList<MaybeParseError<RedditThing>>`; `CacheManager.getInstance()` non-null; `controller.uri` non-null. `CommentListingFragment`: the constructor `urls` param and the `mAllUrls`/`mUrlsToDownload`/`mUser` fields are non-null finals in Java — de-nulled the chain (`ArrayList<RedditURL>` ctor param, `mUrlsToDownload = LinkedList(mAllUrls)`); `makeNextRequest` takes a non-null `Context`; the onSwipe/Runnable bodies reference `this@CommentListingFragment.post` so the guard's smart-cast applies; `onCommentClicked`'s `when` gained `else -> {}` for the `CommentAction` dispatch; `onCommentListingRequestPostDownloaded` passes the local `post` (same value just assigned to `this.post`) to the non-null parameter instead of the non-smart-castable property. `CommentListingRequest`: `mFragment`/`mCommentListingURL` are non-null finals (de-nulled in ctor); `topLevelComments` is `ArrayList<MaybeParseError<RedditThing>>`; `onThingDownloaded`'s `timestamp` non-null (caller passes a constructed `TimestampUTC`); `createCommentListingCacheRequest` asserts `mUrl.generateJsonUri()!!`. `RedditCommentListItem`: `mFragment`/`mActivity`/`mCommentListingUrl` are non-null finals — de-nulled both constructors. `CommentListingController`: `get(parent...)` parent non-null (Java `@NonNull`) and it constructs `listOfOne<RedditURL>(non-null)`. `MoreCommentsListingActivity`: `mUrls` is `ArrayList<RedditURL>` (Java `List<RedditURL>`). `UserPropertiesDialog`: `getTitle`'s `Objects.requireNonNull<RedditUser?>` explicit type argument made the result nullable (Java infers the non-null platform type) — dropped the explicit type arg and asserted `name!!`; the six `if (user.is_X)` reads of `@Nullable` `Boolean` fields became `user.is_X == true` (Java auto-unboxed after its own null check; Kotlin cannot smart-cast a property re-read). `ShareOrderDialog` + `ShareOrderAdapter`: `orderedAppList` is `MutableList<ResolveInfo>` (Java `List<ResolveInfo>`, adapter body already asserts items); `prioritizeTopApps` handles non-null elements; `pref_behaviour_sharing_dialog_data_get()`'s `String?` asserted before `split()`; `context!!` where the non-null `Context` is required. `WebViewFragment`: `mActivity` smart-cast sites assert (`mActivity!!`) — a mutable property that cannot smart-cast; `fullscreenViewFrame` is a non-null `FrameLayout` (Java `FrameLayout`); `html` asserted before `loadHtmlUTF8WithBaseURL` (Java non-null `String`); the redirect-loop comparison uses `url.equals(currentUrl)` (Java `String.equals(UriString)` is always false — preserved).
+
+**Net (2026-08-19):** build 500 → 186 across 60+ files (−314, cumulative −2,389 / 93% from the 2,575 baseline). The `views` cluster, the `glview`/`imageview` families, the `markdown` subpackage, the `mapIfNotNull`/flair functional fixups, the `io` change-data wiring, the `fragments` cluster, and the `reddit/url` cluster are all at 0 errors. The remaining counts are the heterogeneous long tail (CacheManager 12, MainActivity 12, ImageViewActivity 12, RedditListingManager 8, then 2–4 each across the reddit mid-layer, common, work, cache, and activities clusters).
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
@@ -147,17 +166,28 @@ Continued the faithful-de-null root-cause strategy; five commits closed four mor
 
 ## Next steps
 
-1. `adapters/MainMenuListingManager.kt` (23) + `fragments/CommentListingFragment.kt` (19) + `fragments/PostListingFragment.kt` (18) + `fragments/postsubmit/PostSubmitContentFragment.kt` (13) + `fragments/MainMenuFragment.kt` (13) + `activities/MainActivity.kt` (13) — the large per-file leaf clusters (nullability, missing imports, a few listener overrides).
-2. The image/video view families (ImageViewDisplayListManager 17, ExoPlayerWrapperView 15, RedditCommentView 14, BoundsHelper 12, RedditPostView 12, FlingableItemView 9) + `cache/CacheManager.kt` (12) + `jp/tomorrowkey/android/gifplayer/GifDecoder.kt` (10).
-3. The `reddit/prepared/markdown` (MarkdownParagraphGroup 9) + `redditChangeDataManager` (9) + remaining `views/webview`, `work/` long tail.
-4. Phase 6: reach green (0 errors).
-5. Phase 7: convert 16 Java test sources.
-6. Phase 8: verify.
+1. `cache/CacheManager.kt` (12) + `activities/MainActivity.kt` (12) + `activities/ImageViewActivity.kt` (12) + `adapters/RedditListingManager.kt` (8) — the four largest remaining clusters (nullability + a few missing imports / listener overrides).
+2. The 4-error files (`reddit/RedditPostListItem`, `reddit/RedditAPI`, `common/PrefsBackup`, `activities/MainActivityCompose`) then the 2–3-error long tail across `reddit` (SubredditDetails, APIResponseHandler), `common` (Optional, LinkHandler, Alarms, MediaUtils, GenericFactory, CachedValue, Stream, TimestampUTC, Void, FileUtils, EventListenerSet, GenerationalCache, Alarms, SharedPrefsWrapper, TriggerableThreadGroup, PrioritisedCachedThreadPool, MemoryDataStream, CachedThreadPool), `cache` (PrioritisedDownloadQueue, CacheDbManager, CacheContentProvider), `work` (NewMessageWorker, WorkManagerInitializer), `activities` (InboxListingActivity, CommentListingActivity, CommentEditActivity, ViewsBaseActivity, ImgurUploadActivity), `listingcontrollers` (PostListingController), `di` (NetworkModule), `http` (OKHTTP), `image`, `receivers`, `adapters` (the rest), and `jp/tomorrowkey/android/gifplayer/GifDecoder`.
+3. Phase 6: reach green (0 errors).
+4. Phase 7: convert 16 Java test sources.
+5. Phase 8: verify.
 
-## Commit log (recent, 2026-08-16 → 2026-08-18)
+## Commit log (recent, 2026-08-16 → 2026-08-19)
 
-Recent commits moved the build from 2,575 → 500 (−81%):
+Recent commits moved the build from 2,575 → 186 (−93%):
 
+- `921220c9` fix converter nullability drift in the fragments cluster + comment-listing chain.
+- `aba70762` fix converter nullability drift in the `reddit/url` cluster.
+- `56c34f66` fix `views` cluster (comment/post/inbox item views, video, webview, liststatus).
+- `b79a54d0` fix `mapIfNotNull` call sites + `RedditParsedComment` flair scoping.
+- `ef14da98` fix `markdown` subpackage converter artifacts + over-nulled types.
+- `c92e063b` fix `views/glview` renderable hierarchy (RRGLRenderable base + Scale/Translation/Blend).
+- `04015278` fix `views/imageview` cluster (CoordinateHelper, MultiScaleTileManager, ImageViewDisplayListManager).
+- `82fbd74c` restore `RedditChangeDataIO` to faithful static-singleton form + wiring.
+- `2da70eef` restore `HtmlRawElementInlineErrorMessage` to faithful abstract-class form.
+- `65b3401b` fix interface overrides broken by over-nulled base signatures (`UpdateNotifier`, `BaseActivity`).
+- `e2fe59db` remove trailing parens on property-call sites (isX() -> isX).
+- `3fcfc2fb` de-null MainMenu listing + subscription-list accessors to faithful form.
 - `d777d723` de-null string-set prefs accessors to faithful form.
 - `07298f14` fix `PostListingURL` `order` shadowing + nullable override returns in the `reddit/url` listing classes.
 - `6d8163b2` clean up last stragglers of the functional/`Optional` de-null.
