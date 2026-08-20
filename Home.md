@@ -4,38 +4,38 @@
 
 ## Build status
 
-| Metric | Value (2026-08-19) |
+| Metric | Value (2026-08-20) |
 |--------|-------------------|
-| Current build errors | **186** |
+| Current build errors | **160** |
 | Baseline (2026-08-16) | 2,575 |
-| Reduction | **−2,389 (93%)** |
+| Reduction | **−2,415 (94%)** |
 | Source files (main) | 498 .kt, 0 .java (100% Kotlin) |
 | Source files (test) | 16 .java to convert (12 in `src/test`, 4 in `src/androidTest`); 16 .kt already present |
 
-Top 20 files by current error count (2026-08-19):
+Top 20 files by current error count (2026-08-20):
 
 | File | Errors |
 |------|--------|
-| `cache/CacheManager.kt` | 12 |
 | `activities/MainActivity.kt` | 12 |
 | `activities/ImageViewActivity.kt` | 12 |
+| `fragments/postsubmit/PostSubmitContentFragment.kt` | 11 |
 | `adapters/RedditListingManager.kt` | 8 |
+| `reddit/things/RedditUser.kt` | 7 |
+| `fragments/postsubmit/PostSubmitSubredditSelectionFragment.kt` | 7 |
+| `reddit/api/RedditAPICommentAction.kt` | 5 |
 | `reddit/RedditPostListItem.kt` | 4 |
 | `reddit/RedditAPI.kt` | 4 |
 | `common/PrefsBackup.kt` | 4 |
 | `activities/MainActivityCompose.kt` | 4 |
 | `work/NewMessageWorker.kt` | 3 |
+| `reddit/prepared/html/HtmlRawElementTagAnchor.kt` | 3 |
+| `reddit/prepared/RedditPreparedPost.kt` | 3 |
+| `reddit/api/RedditPostActions.kt` | 3 |
 | `listingcontrollers/PostListingController.kt` | 3 |
+| `common/datastream/MemoryDataStream.kt` | 3 |
 | `common/Optional.kt` | 3 |
 | `common/LinkHandler.kt` | 3 |
 | `common/Alarms.kt` | 3 |
-| `cache/PrioritisedDownloadQueue.kt` | 3 |
-| `activities/InboxListingActivity.kt` | 3 |
-| `activities/CommentListingActivity.kt` | 3 |
-| `work/WorkManagerInitializer.kt` | 2 |
-| `reddit/SubredditDetails.kt` | 2 |
-| `reddit/APIResponseHandler.kt` | 2 |
-| `di/NetworkModule.kt` | 2 |
 
 ## Phases
 
@@ -43,7 +43,7 @@ Top 20 files by current error count (2026-08-19):
 2. ✅ **Phase 2 — Mechanical pass.** Fixed `val`↔`var`, `open` modifiers, property/function conversion mismatches.
 3. ✅ **Phase 3 — API renames.** `newInstance`→`getNewInstance`, `putParcelable`→`getPutParcelable`, `newInstance`→`getNewInstance`, etc.
 4. ✅ **Phase 4 — Family fixes (4a–4d).** Fixed systematic nullability families, including the Hilt-injected subscription managers.
-5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the earlier build-repair units, and the 2026-08-18/19 batches below are done; 186 errors remain.
+5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the earlier build-repair units, and the 2026-08-18/19/20 batches below are done; 160 errors remain.
 6. ⬜ **Phase 6 — Green build.** Reach 0 errors.
 7. ⬜ **Phase 7 — Test sources.** Convert 16 Java test files to Kotlin.
 8. ⬜ **Phase 8 — Verify.** Run unit tests, confirm parity.
@@ -156,6 +156,14 @@ Twelve commits across the 2026-08-19 session cleared the entire `views` cluster,
 
 **Net (2026-08-19):** build 500 → 186 across 60+ files (−314, cumulative −2,389 / 93% from the 2,575 baseline). The `views` cluster, the `glview`/`imageview` families, the `markdown` subpackage, the `mapIfNotNull`/flair functional fixups, the `io` change-data wiring, the `fragments` cluster, and the `reddit/url` cluster are all at 0 errors. The remaining counts are the heterogeneous long tail (CacheManager 12, MainActivity 12, ImageViewActivity 12, RedditListingManager 8, then 2–4 each across the reddit mid-layer, common, work, cache, and activities clusters).
 
+## Build-repair units (2026-08-20) — 186 → 160
+
+One commit closed the `cache` cluster + the third-party `GifDecoder` (build verified 186 → 160):
+
+1. **`5602e60e` — fix converter nullability/visibility drift in the `cache` cluster + `GifDecoder`.** `GifDecoder` (third-party, faithful to the original Java): the `gct`/`lct`/`act`/`prefix`/`suffix`/`pixelStack`/`pixels` fields are uninitialized Java `protected` array fields (default null) — the nullable vals the converter emitted are now explicitly initialized to `null` to match; the `GifFrame` nested class was `private static` in Java but the `protected frames` property exposes the type (a Kotlin compile error) — made the class package-visible; and two `val` locals the loop body mutates (the app buffer, the `i` counter) became `var`. `CacheDbManager`: `select()`/`readEntriesFromCursor()` returned `MutableList<CacheEntry?>` but the Java signatures are non-null `List<CacheEntry>` (the cursor reader only ever adds constructed `CacheEntry` instances) — de-nulled both return types + the internal `ArrayList`. `CacheEntry`: `session` was `UUID?` but the Java field is `public final UUID session`, always assigned from `UUID.fromString` — de-nulled; `mimetype` stays nullable (assigned from a nullable cursor read, consumers already guard). `CacheManager`: `getSessions()` took `UriString?` but the Java signature is `@NonNull final UriString url` — de-nulled; the `WritableCacheFile`/`ReadableCacheFile` inner `private constructor`s were inaccessible from the enclosing class's own call sites — `internal constructor` instead; `WritableCacheFile.init` referenced `preferredCacheLocation` via the inner class's implicit outer resolution — qualified `this@CacheManager.preferredCacheLocation`; `ReadableCacheFile.lookupMimetype()` passed `entry.mimetype` (`String?`) to non-null `Optional.of<String>` — asserted `entry.mimetype!!` (the Java caller treats it non-null after the `isPresent` guard). `PrioritisedDownloadQueue`: `add()` took `manager: CacheManager?` but the Java signature is non-null `final CacheManager manager` (and `CacheDownload`'s constructor requires it) — de-nulled; `nextRedditInQueue` was a nullable property though the Java getter loops until the set is non-empty (total, non-null return) — property made non-null with `next!!` at the return, and the `RedditQueueProcessor` inner class's `this.nextRedditInQueue` (resolving against the inner class) qualified with `this@PrioritisedDownloadQueue`; `CacheContentProvider.onCreate()` passed `getContext()` (`Context?`) to non-null `CacheManager.getInstance` — asserted `getContext()!!`.
+
+**Net (2026-08-20):** build 186 → 160 (−26, cumulative −2,415 / 94% from the 2,575 baseline). The `cache` cluster (CacheManager, CacheDbManager, CacheEntry, PrioritisedDownloadQueue, CacheContentProvider) and `GifDecoder` are at 0 errors; the remaining counts are the heterogeneous long tail (the `fragments/postsubmit` cluster, MainActivity, ImageViewActivity, RedditListingManager, RedditUser, then 2–5 each across the reddit mid-layer, common, work, activities, and adapters clusters).
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
@@ -166,16 +174,18 @@ Twelve commits across the 2026-08-19 session cleared the entire `views` cluster,
 
 ## Next steps
 
-1. `cache/CacheManager.kt` (12) + `activities/MainActivity.kt` (12) + `activities/ImageViewActivity.kt` (12) + `adapters/RedditListingManager.kt` (8) — the four largest remaining clusters (nullability + a few missing imports / listener overrides).
-2. The 4-error files (`reddit/RedditPostListItem`, `reddit/RedditAPI`, `common/PrefsBackup`, `activities/MainActivityCompose`) then the 2–3-error long tail across `reddit` (SubredditDetails, APIResponseHandler), `common` (Optional, LinkHandler, Alarms, MediaUtils, GenericFactory, CachedValue, Stream, TimestampUTC, Void, FileUtils, EventListenerSet, GenerationalCache, Alarms, SharedPrefsWrapper, TriggerableThreadGroup, PrioritisedCachedThreadPool, MemoryDataStream, CachedThreadPool), `cache` (PrioritisedDownloadQueue, CacheDbManager, CacheContentProvider), `work` (NewMessageWorker, WorkManagerInitializer), `activities` (InboxListingActivity, CommentListingActivity, CommentEditActivity, ViewsBaseActivity, ImgurUploadActivity), `listingcontrollers` (PostListingController), `di` (NetworkModule), `http` (OKHTTP), `image`, `receivers`, `adapters` (the rest), and `jp/tomorrowkey/android/gifplayer/GifDecoder`.
+1. The `fragments/postsubmit` cluster (`PostSubmitContentFragment` 11 + `PostSubmitSubredditSelectionFragment` 7) + `activities/MainActivity.kt` (12) + `activities/ImageViewActivity.kt` (12) + `adapters/RedditListingManager.kt` (8) + `reddit/things/RedditUser.kt` (7) — the largest remaining clusters (nullability + a few missing imports / listener overrides).
+2. The 4–5-error files (`reddit/api/RedditAPICommentAction`, `reddit/RedditPostListItem`, `reddit/RedditAPI`, `common/PrefsBackup`, `activities/MainActivityCompose`) then the 2–3-error long tail across `reddit` (SubredditDetails, APIResponseHandler, RedditPostActions, the prepared/post + prepared/html leftovers), `common` (Optional, LinkHandler, Alarms, MemoryDataStream, MediaUtils, GenericFactory, CachedValue, Stream, TimestampUTC, Void, FileUtils, EventListenerSet, GenerationalCache, SharedPrefsWrapper, TriggerableThreadGroup, PrioritisedCachedThreadPool, CachedThreadPool), `work` (NewMessageWorker, WorkManagerInitializer), `activities` (InboxListingActivity, CommentListingActivity, CommentEditActivity, ViewsBaseActivity, ImgurUploadActivity), `listingcontrollers` (PostListingController), `di` (NetworkModule), `http` (OKHTTP), `image`, `receivers`, and `adapters` (the rest).
 3. Phase 6: reach green (0 errors).
 4. Phase 7: convert 16 Java test sources.
 5. Phase 8: verify.
 
-## Commit log (recent, 2026-08-16 → 2026-08-19)
+## Commit log (recent, 2026-08-16 → 2026-08-20)
 
-Recent commits moved the build from 2,575 → 186 (−93%):
+Recent commits moved the build from 2,575 → 160 (−94%):
 
+- `5602e60e` fix converter nullability/visibility drift in the cache cluster + GifDecoder.
+- `dab33759` rebase the build scripts onto the new /opt/data/redreader-project layout (JAVA_HOME + repo cd paths; scratch dumps → redreader-project/tmp/).
 - `921220c9` fix converter nullability drift in the fragments cluster + comment-listing chain.
 - `aba70762` fix converter nullability drift in the `reddit/url` cluster.
 - `56c34f66` fix `views` cluster (comment/post/inbox item views, video, webview, liststatus).

@@ -119,11 +119,11 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 
 The data layer is converted and stable, and the new Compose
 `navigation/` + `compose/` UI is already wired to the real API — the
-remaining work is cleaning up the 186 compile errors in the converted
-*legacy* sources (the cache/activities/adapters long tail) so
+remaining work is cleaning up the 160 compile errors in the converted
+*legacy* sources (the postsubmit/activities/adapters long tail) so
 the whole hybrid app compiles green, after which the 16 Java test sources
 are the final gate.
 
 ---
 
-*Updated: 2026-08-19 (branch `java-to-kotlin-conversion`, 186 errors).*
+*Updated: 2026-08-20 (branch `java-to-kotlin-conversion`, 160 errors).*
