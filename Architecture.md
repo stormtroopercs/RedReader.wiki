@@ -1,7 +1,7 @@
 # RedReader — Architecture
 
 > Overview of the current codebase architecture as of the
-> `java-to-kotlin-conversion` branch (498 `.kt` / 0 `.java` in main sources).
+> `java-to-kotlin-conversion` branch (492 `.kt` / 0 `.java` in main sources).
 > Companion to the [Roadmap](./Home.md).
 
 ---
@@ -39,15 +39,15 @@ green `compileDebugKotlin`.
 │    hosted via compose/activity/ComposeBaseActivity            │
 │    routing via Navigation 3 (NavDisplay + entryProvider)      │
 ├──────────────────────────────────────────────────────────────┤
-│ ViewModels — navigation/*ViewModel.kt  (5 @HiltViewModel)     │
-│  PostListViewModel, InboxViewModel, SettingsViewModel,        │
-│  UserProfileViewModel, SubredditSearchViewModel               │
+│ ViewModels — navigation/*ViewModel.kt  (5 @HiltViewModel + 1 plain) │
+│  PostListViewModel, InboxViewModel, SettingsViewModel,         │
+│  UserProfileViewModel, SubredditSearchViewModel  (@HiltViewModel)   │
+│  CommentListViewModel (plain ViewModel)                           │
 │  fetch pattern: CacheRequest + CacheRequestCallbacks + RedditAPI
 ├──────────────────────────────────────────────────────────────┤
 │ DI — Hilt  (RedReader.kt: Application @HiltAndroidApp)        │
 │  di/ApplicationModule  (SharedPreferences, WorkManager)       │
 │  di/DatabaseModule     (RedReaderDatabase + DAOs)             │
-│  di/NetworkModule      (OkHttpClient, HTTP backend)           │
 ├──────────────────────────────────────────────────────────────┤
 │ Domain / Data                                                  │
 │  repository/   PostRepository, CommentRepository,             │
@@ -81,8 +81,13 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
   now fixed (faithful de-null, see Roadmap "Phase 5 — faithful de-null
   root-cause unit").
 - **DI:** Hilt 2.60.1 throughout — `@HiltAndroidApp` application,
-  `@HiltViewModel` view models, `@Inject` constructors, three
-  `@InstallIn(SingletonComponent)` modules in `di/`.
+  `@HiltViewModel` view models, `@AndroidEntryPoint` on the launcher
+  (`MainActivityCompose`, since the Compose screens call `hiltViewModel()`),
+  `@Inject` constructors, two `@InstallIn(SingletonComponent)` modules in
+  `di/` (ApplicationModule, DatabaseModule). The legacy (View-system)
+  activities are *not* entry points — they reach singletons through the
+  `getInstance()` accessors, which lazily resolve from the Hilt root
+  component (see Roadmap, Runtime launch).
   Note: `reddit/api/RedditOAuth` deliberately stays a Kotlin `object`
   (not a Hilt `@Inject` class) — its ~74 call sites are static-style
   `RedditOAuth.method(...)` / object-member imports and it has zero DI
@@ -109,7 +114,7 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
   `gradle/libs.versions.toml`, no subprojects (`settings.gradle.kts` has no
   `include()`; the `libs/` dirs are orphaned).
 - AGP 9.3.1 · Kotlin 2.4.10 · Compose (BOM) · material3 · compileSdk/
-  targetSdk 36 · Gradle 9.6.1.
+  targetSdk 37 (minSdk 23) · Gradle 9.6.1.
 - Bytecode target Java **17** (`java = "17"` → `sourceCompatibility`/
   `targetCompatibility`); no `jvmToolchain` pin. Local dev uses JDK 17,
   CI (`build.yml`) runs JDK 21 — both emit identical 17-bytecode, so the
@@ -120,12 +125,14 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 The Java→Kotlin conversion is complete — all 519 main-source files and all
 16 test sources are Kotlin, `compileDebugKotlin` is green (0 errors, down
 from the 2,575 baseline), `assembleDebug` builds the APK, and
-`testDebugUnitTest` passes (88 tests) — and the app now launches on-device
-(2026-08-21: `MainActivityCompose` renders on the emulator after fixing two
-runtime startup crashes that compile/unit tests couldn't see). The next
-phase is the Compose UI migration: replacing the converted legacy Activities
-with the new Navigation-3 screens.
+`testDebugUnitTest` passes (88 tests) — and the Compose UI is interactive
+end-to-end on-device (2026-08-21: `MainActivityCompose` launches, navigates
+into the child routes, opens the OAuth WebView, and exposes the client-ID
+override in Settings — after fixing two runtime startup crashes, the
+Navigation 3 frozen back stack, and the missing Hilt launcher wiring). The
+next phase is the Compose UI migration: replacing the converted legacy
+Activities with the new Navigation-3 screens.
 
 ---
 
-*Updated: 2026-08-21 (branch `java-to-kotlin-conversion`, 0 errors, tests green, on-device launch verified).*
+*Updated: 2026-08-21 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device).*

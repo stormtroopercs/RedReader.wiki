@@ -1,6 +1,6 @@
 # RedReader Java → Kotlin Migration Roadmap
 
-**Status:** ✅ Migration complete — and the app now launches on-device. All 519 main-source Java files and all 16 Java test sources converted to Kotlin (0 Java left in the whole repo). `compileDebugKotlin` is green (0 errors, down from the 2,575 baseline), `assembleDebug` builds a working APK, `testDebugUnitTest` passes (88 tests, 0 failures), and the first real emulator run (2026-08-21) verified `MainActivityCompose` launches, renders the main screen, and handles system back — after fixing the two runtime startup crashes that compile/unit tests could never see (Hilt singletons not yet wired when ContentProviders install; Navigation 3 `NavDisplay` missing a `NavigationEventDispatcherOwner`).
+**Status:** ✅ Migration complete — and the Compose UI is now interactive end-to-end. All 519 main-source Java files and all 16 Java test sources converted to Kotlin (0 Java left in the whole repo). `compileDebugKotlin` is green (0 errors, down from the 2,575 baseline), `assembleDebug` builds a working APK, `testDebugUnitTest` passes (88 tests, 0 failures), and on-device runs (2026-08-21) verified `MainActivityCompose` launches, renders the main screen, handles system back, navigates into the child routes (post list → live Reddit API request), opens the real Reddit OAuth login in the WebView, and exposes the runtime client-ID override in Compose Settings — after fixing the two runtime startup crashes, the Navigation 3 frozen back stack, and the missing Hilt wiring on the launcher activity.
 
 ## Build status
 
@@ -13,7 +13,8 @@
 | Source files (test) | 19 .kt, 0 .java (`src/test`); 10 .kt, 0 .java (`src/androidTest`) |
 | `assembleDebug` | ✅ BUILD SUCCESSFUL (39 MB debug APK) |
 | `testDebugUnitTest` | ✅ 88 tests, 0 failures (19 suites) |
-| Emulator launch (API 34, `emulator_redreader`) | ✅ `MainActivityCompose` launches, renders main screen, system back works (2026-08-21) |
+| Emulator launch (API 34, `emulator_redreader`) | ✅ launches, renders, back + navigation into child routes, OAuth WebView, client-ID override (2026-08-21) |
+| SDK levels | compileSdk 37 / targetSdk 37 / minSdk 23 |
 
 No remaining errors — the top-20 table is retired. The final 160-error long tail (2026-08-20) was closed by the `postsubmit`/`streams` cluster fix, the `activities` cluster fix, the `adapters`/`RedditUser` fix, the `common` cluster + scaffolding prune, and the `reddit/` + `prepared/` + `url/` + long-tail fix (see build-repair units below).
 
@@ -176,6 +177,18 @@ The build and unit tests had been green since 2026-08-20, but neither runs the a
 
 **Net (2026-08-21):** app launches on the emulator, renders the Compose main screen (toolbar + frontpage/popular/all list), survives the "report previous crash" dialog from the pre-fix runs, and the system back button is wired. `testDebugUnitTest` still green (88 tests, 0 failures). The earlier "BLOCKER: app crashes on startup" note is resolved.
 
+## Compose UI interactive (2026-08-21) — navigation fix, Hilt launcher, auth + config pipeline
+
+Three commits took the Compose UI from "launches and renders" to "interactive end-to-end". All verified on the emulator (`emulator_redreader`, API 34):
+
+1. **`22195c37` — fix the Navigation 3 frozen back stack.** Root cause of the "tapping frontpage does nothing" symptom: `NavigationState.backStack` (the list handed to `NavDisplay`) was a `by lazy` that copied the per-top-level stacks into a combined list **once**; routes pushed later never flowed into it, so `NavDisplay` rendered a frozen stack forever. The recipe's 1.2.0 form uses the stable `NavBackStack` directly, but RedReader is pinned to navigation3 1.0.1. Fix: `NavigationState` now exposes `activeBackStack` — the live `SnapshotStateList` for the current top-level route — and `AppNavGraph`/`AdaptiveNavigation` pass it as `NavDisplay(backStack = …)`. Verified: tapping a main-list row navigates to `r/<subreddit>` (the post list screen composes).
+2. **`9dbd6446` — make `MainActivityCompose` a Hilt component holder.** Navigating into a child route crashed with `IllegalStateException: ViewModels can only be used with @AndroidEntryPoint-annotated Activity or Fragment` at `hiltViewModel()` in `RealPostListScreen` — the first `hiltViewModel()` call in the tree (the legacy UI never injected ViewModels into an Activity; it used the singleton `getInstance` accessors). Annotated `MainActivityCompose` with `@AndroidEntryPoint`; KSP generated `Hilt_MainActivityCompose` (the same superclass substitution the Hilt transform applies to `RedReader`). Verified: the post list screen composes and its `PostListViewModel` issues a real Reddit listing request (which fails cleanly with "must specify the Reddit client ID" — the documented self-compile requirement, not a code fault).
+3. **`34e5eb85` — wire the Compose auth and client-ID config pipeline.** The Compose screens were unreachable by a signed-in user: the `OAuthLogin` route's `onOAuthComplete` was a TODO stub (a completed login discarded the callback URL), nothing navigated to `OAuthLogin`, and Compose Settings had no client-ID override field. Now: `AppNavGraph`'s OAuthLogin entry resolves the host activity and calls `RedditOAuth.completeLogin` (code → token exchange → account saved), mirroring the legacy `AccountListDialog` path; the Main entry observes `RedditAccountManager` (`addUpdateListener`) and passes the live username to `MainScreen`, which gained an account row ("Sign in to Reddit" → OAuth route; `u/<name>` when signed in); Compose Settings gained a `StringSetting` item type and a Network category with the "Reddit client ID override" field writing via the new `PrefsUtility.pref_reddit_client_id_override_set` (null/blank clears the entry — `putString(null)` is the `SharedPrefsWrapper`'s remove semantics; the wrapper's `Editor` has no `remove`). Verified on-device: the account row renders, tapping it loads Reddit's **real** OAuth login page in the WebView, and the override field renders in Settings → Network with Save.
+
+Also on 2026-08-21 (repo hygiene + docs, all verified): `ee13abe8` moved 12 loose one-off conversion scripts into `scripts/` (history preserved as renames) and merged the stale root `build_check.sh`'s per-file filter into `scripts/build_check.sh`; `d7f9c88b` + `e579213e` bumped `targetSdk` 36 → 37 (aapt2 badging confirms `targetSdkVersion:'37'`; app still launches clean on the API-34 device); `87dee072` refreshed seven stale/incorrect AGENTS.md entries against the live tree.
+
+**Net (2026-08-21, interactive):** the Compose UI is interactive end-to-end. Live content still requires a Reddit OAuth client ID + account — the pipeline is complete (sign-in row → OAuth WebView → `completeLogin` → account saved → `PostListViewModel` live fetch), gated only on the user's client ID (Settings → Network → client-ID override, or a build-injected `reddit_auth.txt` per CONTRIBUTING.md). `testDebugUnitTest` still green (88 tests, 0 failures).
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
@@ -186,16 +199,20 @@ The build and unit tests had been green since 2026-08-20, but neither runs the a
 
 ## Next steps
 
-The migration is complete and the app launches on-device (verified 2026-08-21). Remaining work is app-feature work, not conversion:
+The migration is complete and the Compose UI is interactive end-to-end (verified 2026-08-21): navigation into child routes, back, the OAuth WebView, and the client-ID override all work on the emulator. Live content is gated only on a Reddit OAuth client ID + signed-in account (set via Settings → Network → client-ID override, or a build-injected `reddit_auth.txt`). Remaining work:
 
-1. **Compose migration (next phase):** replace the legacy Activities/Fragments with the new Compose screens. The Compose entry point (`MainActivityCompose`) now launches and handles back on the emulator; the next step is to make the real post/comment/inbox screens (currently the `Real*` Compose screens + `compose/ui/`) fetch and render live Reddit data, then retire the legacy Activities one by one.
-2. **Instrumented test execution:** the `src/androidTest` Espresso/Compose UI tests compile and the emulator is available (`emulator_redreader`, API 34) — a `connectedDebugAndroidTest` run is the remaining verification; these tests also depend on the public `redreader_public_test` subreddit content.
-3. **`androidTest`/`benchmark` hygiene (optional):** `StartupBenchmark` was rewritten to a valid `measureRepeated` signature; a device run will confirm the timings are sane.
+1. **Live-content verification with real credentials:** once a client ID is supplied, confirm `r/<subreddit>` post lists and comment lists render live data end-to-end on the emulator (the fetch path is wired — `PostListViewModel` → `RedditAPI` → cache — but has only been exercised up to the client-ID error).
+2. **Compose migration (main phase):** replace the legacy Activities/Fragments with the new Compose screens, one by one — post list → comment list → inbox → user profile — then retire each retired legacy Activity from the manifest.
+3. **Instrumented test execution:** the `src/androidTest` Espresso/Compose UI tests compile and the emulator is available (`emulator_redreader`, API 34) — a `connectedDebugAndroidTest` run is the remaining verification; these tests also depend on the public `redreader_public_test` subreddit content (and a client ID for anything authenticated).
+4. **`androidTest`/`benchmark` hygiene (optional):** `StartupBenchmark` was rewritten to a valid `measureRepeated` signature; a device run will confirm the timings are sane.
 
 ## Commit log (recent, 2026-08-16 → 2026-08-21)
 
-Recent commits moved the build from 2,575 → 0 (−100%), converted all test sources, and made the first on-device launch work:
+Recent commits moved the build from 2,575 → 0 (−100%), converted all test sources, made the first on-device launch work, and made the Compose UI interactive end-to-end:
 
+- `34e5eb85` Wire the Compose auth and client-ID config pipeline (OAuthLogin entry → `RedditOAuth.completeLogin`; Main account row observing `RedditAccountManager`; Settings `StringSetting` + Network client-ID override field; `pref_reddit_client_id_override_set`).
+- `9dbd6446` Make `MainActivityCompose` a Hilt component holder (`@AndroidEntryPoint`) so `hiltViewModel()` in the Compose screens resolves.
+- `22195c37` Fix the Navigation 3 frozen back stack (`NavigationState.activeBackStack` — live per-top-level `SnapshotStateList` — passed to `NavDisplay`).
 - `72589dfb` Fix second startup crash: provide a root `NavigationEventDispatcherOwner` for `NavDisplay` (ComposeBaseActivity provides the local; system back routed through the activity-scope NavigationState).
 - `51d81655` Fix startup crash: lazily resolve Hilt singletons (CacheManager + RedditAccountManager) from the legacy `getInstance` accessors via a widened entry point.
 - `59243c1d` Convert the 4 legacy Java instrumented tests to Kotlin + fix androidTest source set breakage (StartupBenchmark signature, missing compose-ui-test import).
