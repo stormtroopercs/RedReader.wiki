@@ -1,10 +1,10 @@
 # RedReader Java → Kotlin Migration Roadmap
 
-**Status:** ✅ Migration complete. All 519 main-source Java files and all 16 Java test sources converted to Kotlin (0 Java left in the whole repo). `compileDebugKotlin` is green (0 errors, down from the 2,575 baseline), `assembleDebug` builds a working APK, and `testDebugUnitTest` passes (88 tests, 0 failures).
+**Status:** ✅ Migration complete — and the app now launches on-device. All 519 main-source Java files and all 16 Java test sources converted to Kotlin (0 Java left in the whole repo). `compileDebugKotlin` is green (0 errors, down from the 2,575 baseline), `assembleDebug` builds a working APK, `testDebugUnitTest` passes (88 tests, 0 failures), and the first real emulator run (2026-08-21) verified `MainActivityCompose` launches, renders the main screen, and handles system back — after fixing the two runtime startup crashes that compile/unit tests could never see (Hilt singletons not yet wired when ContentProviders install; Navigation 3 `NavDisplay` missing a `NavigationEventDispatcherOwner`).
 
 ## Build status
 
-| Metric | Value (2026-08-20) |
+| Metric | Value (2026-08-21) |
 |--------|-------------------|
 | Current build errors | **0** |
 | Baseline (2026-08-16) | 2,575 |
@@ -13,6 +13,7 @@
 | Source files (test) | 19 .kt, 0 .java (`src/test`); 10 .kt, 0 .java (`src/androidTest`) |
 | `assembleDebug` | ✅ BUILD SUCCESSFUL (39 MB debug APK) |
 | `testDebugUnitTest` | ✅ 88 tests, 0 failures (19 suites) |
+| Emulator launch (API 34, `emulator_redreader`) | ✅ `MainActivityCompose` launches, renders main screen, system back works (2026-08-21) |
 
 No remaining errors — the top-20 table is retired. The final 160-error long tail (2026-08-20) was closed by the `postsubmit`/`streams` cluster fix, the `activities` cluster fix, the `adapters`/`RedditUser` fix, the `common` cluster + scaffolding prune, and the `reddit/` + `prepared/` + `url/` + long-tail fix (see build-repair units below).
 
@@ -166,6 +167,15 @@ Three commits converted all 16 Java test files and made the suite green:
 
 **Net (2026-08-20):** `testDebugUnitTest` **BUILD SUCCESSFUL — 88 tests, 0 failures** (19 suites). `src/test` is 19 .kt / 0 .java; `src/androidTest` is 10 .kt / 0 .java. The repo contains **no Java files at all**.
 
+## Runtime launch (2026-08-21) — first on-device run, two startup crashes fixed
+
+The build and unit tests had been green since 2026-08-20, but neither runs the app process. The first real emulator launch (AVD `emulator_redreader`, API 34, KVM) exposed two **runtime** startup crashes that static compilation and Robolectric could not see. Both are fixed and verified on-device: the app process survives, `MainActivityCompose` renders the main screen, and the system back button works.
+
+1. **`51d81655` — lazily resolve Hilt singletons from the legacy `getInstance` accessors.** First crash: `IllegalStateException: CacheManager not initialized by Hilt`, thrown from `CacheContentProvider.onCreate()`. ContentProviders are installed by `ActivityThread` during `handleBindApplication → installContentProviders`, which runs **before** `Application.onCreate()`. The Hilt singletons were only wired in `RedReader.onCreate()` via `setInstance`, so any `getInstance()` in that window (the cache provider, plus components started before the Application object exists) hit the not-initialized throw. The original Java `CacheManager.getInstance()` was a lazy constructor singleton; the Hilt migration had replaced it with a throw-on-null. Restored lazy behaviour in `CacheManager` **and** `RedditAccountManager`: when the static instance isn't wired yet, resolve the singleton through a Hilt entry point on the root `SingletonComponent` (widened the existing `RedReader.CacheManagerEntryPoint` to also expose `RedditAccountManager`). Hilt memoizes the root component (`ApplicationComponentManager` double-checked lock) and its providers (`DoubleCheck`), so this returns the *same* instance `RedReader.onCreate()` injects later — no "initialize twice". (Initial misdiagnosis — "Hilt manifest rewrite / `Hilt_RedReader` subclass not applied" — was disproven by inspecting the APK's dex: `RedReader extends Hilt_RedReader` is present; the bytecode transform *was* applied and the manifest correctly names `RedReader`.)
+2. **`72589dfb` — provide a root `NavigationEventDispatcherOwner` for `NavDisplay`.** Second crash (after the Hilt fix): `IllegalStateException: No NavigationEventDispatcher was provided via LocalNavigationEventDispatcherOwner`, in `MainActivityCompose`. `NavDisplay` (navigation3-ui 1.0.1) installs `NavigationBackHandler → NavigationEventHandler`, which reads `LocalNavigationEventDispatcherOwner`; at RedReader's androidx versions that local defaults to `null` and the view-tree fallback is never attached, because `ComposeBaseActivity.setContentCompose` sets content via `ComposeView.setContent` directly (not activity-compose `setContent`, whose 1.10.1 `setOwners` also doesn't attach a navigation owner). The nav3-recipes reference only works because it pins activity-compose 1.13.0 + Navigation 3 1.2.0. Fix: `ComposeBaseActivity.setContentCompose` now wraps content in `CompositionLocalProvider(LocalNavigationEventDispatcherOwner.provides(remember { root no-input dispatcher }))` — satisfies `NavDisplay`'s owner lookup without adding a second back source. Since Navigation 3 1.0.x exposes no back API to the Activity, system back is routed into the stack the existing way: `MainActivityCompose` owns the `NavigationState` at activity scope (moved out of `AppNavGraph`, which now takes it as a parameter) and overrides `baseActivityOnBackPressed`/`baseActivityMustInterceptBack` to pop via the `Navigator` while `NavigationState.canGoBack()` is true, falling through to the default finish at the root.
+
+**Net (2026-08-21):** app launches on the emulator, renders the Compose main screen (toolbar + frontpage/popular/all list), survives the "report previous crash" dialog from the pre-fix runs, and the system back button is wired. `testDebugUnitTest` still green (88 tests, 0 failures). The earlier "BLOCKER: app crashes on startup" note is resolved.
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
@@ -176,16 +186,18 @@ Three commits converted all 16 Java test files and made the suite green:
 
 ## Next steps
 
-The migration is complete — no further build repair or test conversion remains. Remaining work is app-feature work, not conversion:
+The migration is complete and the app launches on-device (verified 2026-08-21). Remaining work is app-feature work, not conversion:
 
-1. **Compose migration (next phase):** replace the legacy Activities/Fragments with the new Compose screens (`navigation/` + `compose/ui/` exist and are tested, but the production entry points are still the converted legacy Activities).
-2. **Instrumented test execution:** the `src/androidTest` Espresso/Compose UI tests compile but need an emulator/device run (`connectedDebugAndroidTest`) — not exercisable in this environment; they also depend on the public `redreader_public_test` subreddit content.
+1. **Compose migration (next phase):** replace the legacy Activities/Fragments with the new Compose screens. The Compose entry point (`MainActivityCompose`) now launches and handles back on the emulator; the next step is to make the real post/comment/inbox screens (currently the `Real*` Compose screens + `compose/ui/`) fetch and render live Reddit data, then retire the legacy Activities one by one.
+2. **Instrumented test execution:** the `src/androidTest` Espresso/Compose UI tests compile and the emulator is available (`emulator_redreader`, API 34) — a `connectedDebugAndroidTest` run is the remaining verification; these tests also depend on the public `redreader_public_test` subreddit content.
 3. **`androidTest`/`benchmark` hygiene (optional):** `StartupBenchmark` was rewritten to a valid `measureRepeated` signature; a device run will confirm the timings are sane.
 
-## Commit log (recent, 2026-08-16 → 2026-08-20)
+## Commit log (recent, 2026-08-16 → 2026-08-21)
 
-Recent commits moved the build from 2,575 → 0 (−100%) and converted all test sources:
+Recent commits moved the build from 2,575 → 0 (−100%), converted all test sources, and made the first on-device launch work:
 
+- `72589dfb` Fix second startup crash: provide a root `NavigationEventDispatcherOwner` for `NavDisplay` (ComposeBaseActivity provides the local; system back routed through the activity-scope NavigationState).
+- `51d81655` Fix startup crash: lazily resolve Hilt singletons (CacheManager + RedditAccountManager) from the legacy `getInstance` accessors via a widened entry point.
 - `59243c1d` Convert the 4 legacy Java instrumented tests to Kotlin + fix androidTest source set breakage (StartupBenchmark signature, missing compose-ui-test import).
 - `bead4cc1` Convert the 12 legacy Java unit tests to Kotlin (Optional/StringUtils companion-object drift; Robolectric singleton wiring in EdgeToEdgeInsetsTest; scrim test retargeted to PMSendActivity).
 - `84893dfb` Fix unit test source set layout and Hilt/Robolectric test wiring (move 5 Compose tests to androidTest, drop 3 dead tests, hilt-android-testing + HiltTestApplication + MPD sdk pin).

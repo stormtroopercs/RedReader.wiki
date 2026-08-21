@@ -120,10 +120,12 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 The Java→Kotlin conversion is complete — all 519 main-source files and all
 16 test sources are Kotlin, `compileDebugKotlin` is green (0 errors, down
 from the 2,575 baseline), `assembleDebug` builds the APK, and
-`testDebugUnitTest` passes (88 tests) — and the next phase is the Compose UI
-migration: replacing the converted legacy Activities with the new
-Navigation-3 screens that are already wired to the real API.
+`testDebugUnitTest` passes (88 tests) — and the app now launches on-device
+(2026-08-21: `MainActivityCompose` renders on the emulator after fixing two
+runtime startup crashes that compile/unit tests couldn't see). The next
+phase is the Compose UI migration: replacing the converted legacy Activities
+with the new Navigation-3 screens.
 
 ---
 
-*Updated: 2026-08-20 (branch `java-to-kotlin-conversion`, 0 errors, tests green).*
+*Updated: 2026-08-21 (branch `java-to-kotlin-conversion`, 0 errors, tests green, on-device launch verified).*
