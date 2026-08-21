@@ -117,13 +117,13 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 
 ## 5. The migration in one sentence
 
-The data layer is converted and stable, and the new Compose
-`navigation/` + `compose/` UI is already wired to the real API — the
-remaining work is cleaning up the 160 compile errors in the converted
-*legacy* sources (the postsubmit/activities/adapters long tail) so
-the whole hybrid app compiles green, after which the 16 Java test sources
-are the final gate.
+The Java→Kotlin conversion is complete — all 519 main-source files and all
+16 test sources are Kotlin, `compileDebugKotlin` is green (0 errors, down
+from the 2,575 baseline), `assembleDebug` builds the APK, and
+`testDebugUnitTest` passes (88 tests) — and the next phase is the Compose UI
+migration: replacing the converted legacy Activities with the new
+Navigation-3 screens that are already wired to the real API.
 
 ---
 
-*Updated: 2026-08-20 (branch `java-to-kotlin-conversion`, 160 errors).*
+*Updated: 2026-08-20 (branch `java-to-kotlin-conversion`, 0 errors, tests green).*

@@ -1,41 +1,20 @@
 # RedReader Java → Kotlin Migration Roadmap
 
-**Status:** ✅ All 519 main-source Java files converted to Kotlin (0 Java left in `src/main`). Build drives compile error count down to zero, then Phase 7 converts the 16 remaining test sources.
+**Status:** ✅ Migration complete. All 519 main-source Java files and all 16 Java test sources converted to Kotlin (0 Java left in the whole repo). `compileDebugKotlin` is green (0 errors, down from the 2,575 baseline), `assembleDebug` builds a working APK, and `testDebugUnitTest` passes (88 tests, 0 failures).
 
 ## Build status
 
 | Metric | Value (2026-08-20) |
 |--------|-------------------|
-| Current build errors | **160** |
+| Current build errors | **0** |
 | Baseline (2026-08-16) | 2,575 |
-| Reduction | **−2,415 (94%)** |
-| Source files (main) | 498 .kt, 0 .java (100% Kotlin) |
-| Source files (test) | 16 .java to convert (12 in `src/test`, 4 in `src/androidTest`); 16 .kt already present |
+| Reduction | **−2,575 (100%)** |
+| Source files (main) | 492 .kt, 0 .java (100% Kotlin) |
+| Source files (test) | 19 .kt, 0 .java (`src/test`); 10 .kt, 0 .java (`src/androidTest`) |
+| `assembleDebug` | ✅ BUILD SUCCESSFUL (39 MB debug APK) |
+| `testDebugUnitTest` | ✅ 88 tests, 0 failures (19 suites) |
 
-Top 20 files by current error count (2026-08-20):
-
-| File | Errors |
-|------|--------|
-| `activities/MainActivity.kt` | 12 |
-| `activities/ImageViewActivity.kt` | 12 |
-| `fragments/postsubmit/PostSubmitContentFragment.kt` | 11 |
-| `adapters/RedditListingManager.kt` | 8 |
-| `reddit/things/RedditUser.kt` | 7 |
-| `fragments/postsubmit/PostSubmitSubredditSelectionFragment.kt` | 7 |
-| `reddit/api/RedditAPICommentAction.kt` | 5 |
-| `reddit/RedditPostListItem.kt` | 4 |
-| `reddit/RedditAPI.kt` | 4 |
-| `common/PrefsBackup.kt` | 4 |
-| `activities/MainActivityCompose.kt` | 4 |
-| `work/NewMessageWorker.kt` | 3 |
-| `reddit/prepared/html/HtmlRawElementTagAnchor.kt` | 3 |
-| `reddit/prepared/RedditPreparedPost.kt` | 3 |
-| `reddit/api/RedditPostActions.kt` | 3 |
-| `listingcontrollers/PostListingController.kt` | 3 |
-| `common/datastream/MemoryDataStream.kt` | 3 |
-| `common/Optional.kt` | 3 |
-| `common/LinkHandler.kt` | 3 |
-| `common/Alarms.kt` | 3 |
+No remaining errors — the top-20 table is retired. The final 160-error long tail (2026-08-20) was closed by the `postsubmit`/`streams` cluster fix, the `activities` cluster fix, the `adapters`/`RedditUser` fix, the `common` cluster + scaffolding prune, and the `reddit/` + `prepared/` + `url/` + long-tail fix (see build-repair units below).
 
 ## Phases
 
@@ -43,10 +22,10 @@ Top 20 files by current error count (2026-08-20):
 2. ✅ **Phase 2 — Mechanical pass.** Fixed `val`↔`var`, `open` modifiers, property/function conversion mismatches.
 3. ✅ **Phase 3 — API renames.** `newInstance`→`getNewInstance`, `putParcelable`→`getPutParcelable`, `newInstance`→`getNewInstance`, etc.
 4. ✅ **Phase 4 — Family fixes (4a–4d).** Fixed systematic nullability families, including the Hilt-injected subscription managers.
-5. 🔄 **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors. In progress — the faithful de-null root-cause unit, the earlier build-repair units, and the 2026-08-18/19/20 batches below are done; 160 errors remain.
-6. ⬜ **Phase 6 — Green build.** Reach 0 errors.
-7. ⬜ **Phase 7 — Test sources.** Convert 16 Java test files to Kotlin.
-8. ⬜ **Phase 8 — Verify.** Run unit tests, confirm parity.
+5. ✅ **Phase 5 — Per-file cleanup.** Long-tail nullability/type errors, closed 2026-08-20 (160 → 0).
+6. ✅ **Phase 6 — Green build.** 0 errors, `assembleDebug` builds the APK (2026-08-20).
+7. ✅ **Phase 7 — Test sources.** All 16 Java test files (12 unit + 4 instrumented) converted to Kotlin (2026-08-20).
+8. ✅ **Phase 8 — Verify.** `testDebugUnitTest` green: 88 tests, 0 failures (2026-08-20).
 
 ## Phase 4d — completed (closed 2026-08-17)
 
@@ -162,7 +141,30 @@ One commit closed the `cache` cluster + the third-party `GifDecoder` (build veri
 
 1. **`5602e60e` — fix converter nullability/visibility drift in the `cache` cluster + `GifDecoder`.** `GifDecoder` (third-party, faithful to the original Java): the `gct`/`lct`/`act`/`prefix`/`suffix`/`pixelStack`/`pixels` fields are uninitialized Java `protected` array fields (default null) — the nullable vals the converter emitted are now explicitly initialized to `null` to match; the `GifFrame` nested class was `private static` in Java but the `protected frames` property exposes the type (a Kotlin compile error) — made the class package-visible; and two `val` locals the loop body mutates (the app buffer, the `i` counter) became `var`. `CacheDbManager`: `select()`/`readEntriesFromCursor()` returned `MutableList<CacheEntry?>` but the Java signatures are non-null `List<CacheEntry>` (the cursor reader only ever adds constructed `CacheEntry` instances) — de-nulled both return types + the internal `ArrayList`. `CacheEntry`: `session` was `UUID?` but the Java field is `public final UUID session`, always assigned from `UUID.fromString` — de-nulled; `mimetype` stays nullable (assigned from a nullable cursor read, consumers already guard). `CacheManager`: `getSessions()` took `UriString?` but the Java signature is `@NonNull final UriString url` — de-nulled; the `WritableCacheFile`/`ReadableCacheFile` inner `private constructor`s were inaccessible from the enclosing class's own call sites — `internal constructor` instead; `WritableCacheFile.init` referenced `preferredCacheLocation` via the inner class's implicit outer resolution — qualified `this@CacheManager.preferredCacheLocation`; `ReadableCacheFile.lookupMimetype()` passed `entry.mimetype` (`String?`) to non-null `Optional.of<String>` — asserted `entry.mimetype!!` (the Java caller treats it non-null after the `isPresent` guard). `PrioritisedDownloadQueue`: `add()` took `manager: CacheManager?` but the Java signature is non-null `final CacheManager manager` (and `CacheDownload`'s constructor requires it) — de-nulled; `nextRedditInQueue` was a nullable property though the Java getter loops until the set is non-empty (total, non-null return) — property made non-null with `next!!` at the return, and the `RedditQueueProcessor` inner class's `this.nextRedditInQueue` (resolving against the inner class) qualified with `this@PrioritisedDownloadQueue`; `CacheContentProvider.onCreate()` passed `getContext()` (`Context?`) to non-null `CacheManager.getInstance` — asserted `getContext()!!`.
 
-**Net (2026-08-20):** build 186 → 160 (−26, cumulative −2,415 / 94% from the 2,575 baseline). The `cache` cluster (CacheManager, CacheDbManager, CacheEntry, PrioritisedDownloadQueue, CacheContentProvider) and `GifDecoder` are at 0 errors; the remaining counts are the heterogeneous long tail (the `fragments/postsubmit` cluster, MainActivity, ImageViewActivity, RedditListingManager, RedditUser, then 2–5 each across the reddit mid-layer, common, work, activities, and adapters clusters).
+**Net (2026-08-20, batch 1):** build 186 → 160 (−26, cumulative −2,415 / 94% from the 2,575 baseline). The `cache` cluster (CacheManager, CacheDbManager, CacheEntry, PrioritisedDownloadQueue, CacheContentProvider) and `GifDecoder` are at 0 errors; the remaining counts are the heterogeneous long tail (the `fragments/postsubmit` cluster, MainActivity, ImageViewActivity, RedditListingManager, RedditUser, then 2–5 each across the reddit mid-layer, common, work, activities, and adapters clusters).
+
+## Build-repair units (2026-08-20) — 160 → 0
+
+Six commits closed the remaining long tail (build verified at each step):
+
+1. **`856e6cf1` — `fragments/postsubmit` cluster + `common/streams`.** `PostSubmitContentFragment`/`PostSubmitSubredditSelectionFragment`: nullability drift in the AndroidCommon/RedditAPI/CacheManager call sites + `Stream` usage. Root cause: the `common/streams` package (Stream/FilterStream/IteratorStream/CollectionStream/Predicate) had been over-nulled by the converter — de-nulled to the faithful Java (non-null) signatures, which also cleared the errors the two fragments pulled from it.
+2. **`6eda9b1a` — `activities` cluster + listing controllers.** MainActivity, ImageViewActivity, CommentEdit/CommentListing/InboxListing/PostListing/ImgurUpload, ViewsBaseActivity: nullability/visibility drift; `PostListingController`/`CommentListingController` `uri` fields de-nulled; `MainActivityCompose` had a redundant `RedReaderTheme` wrapper (the wrapper activity already applies the Compose context theme) — removed.
+3. **`0dd7b288` — listing-manager adapters + `RedditUser`.** `RedditListingManager`/`FilteredCommentListingManager`/`PostListingManager` constructor params de-nulled to faithful form; `RedditUser` fields; `SessionListDialog`/`SessionListAdapter` conformed.
+4. **`bdb827c0` — `common/` cluster + scaffolding prune.** Alarms, CachedValue, GenericFactory, Void, TriggerableThreadGroup, EventListenerSet, MediaUtils, PrioritisedCachedThreadPool, SharedPrefsWrapper, PrefsBackup, FileUtils, FeatureFlagHandler, LinkHandler nullability/signature drift. Pruned the orphaned Phase-3 `work/` package (WorkManager scaffolding with no remaining references) and `di/NetworkModule.kt` (its `provideNetworkModule` wiring in `ApplicationModule` was removed with it).
+5. **`4e094724` — `reddit/`, `prepared/`, `url/` + long tail.** Converter nullability/signature drift across the reddit mid-layer (RedditAPI, RedditPostListItem, PreparedPost, PostActions, SubredditDetails, html/ + prepared/ bodies, OKHTTPBackend, BodyElementTextSpanned, ReportDialog, …). The last 11 errors were **platform declaration clashes**: `val`/`var` properties whose generated accessors collided with the explicit legacy `fun getX()`/`fun setX()` accessors the converter had added — resolved with `@get:JvmName`/`@set:JvmName` (no call-site changes). Build reaches **0 errors**.
+6. **`24f9c88f` — compileSdk 36 → 37.** `assembleDebug` then failed on a pre-existing infra issue (not a conversion error): Compose BOM `2026.08.00` resolves `compose-ui:1.12.0`, which requires `compileSdk ≥ 37`. Installed `platforms;android-37.1`, bumped `sdk-compile` to `"37"` (the catalog value is parsed with `.toInt()`, so a plain integer string — `"37.1"` would crash), kept `sdk-target = "36"`. `assembleDebug` → **BUILD SUCCESSFUL** (39 MB APK).
+
+**Net (2026-08-20, batch 2):** build 160 → 0 (cumulative −2,575 / 100%). `src/main` is 100% Kotlin and green.
+
+## Phase 7 + 8 — test sources converted and verified (2026-08-20)
+
+Three commits converted all 16 Java test files and made the suite green:
+
+1. **`84893dfb` — unit test source-set layout + Hilt/Robolectric wiring.** The 5 instrumented Compose tests (Main/Settings/Inbox/UserProfile/CommentListScreen) were misplaced in `src/test` — moved to `src/androidTest` (they use `createComposeRule`, androidTest-only). `PostListScreenTest` deleted (referenced a non-existent `PostListScreen`); `CommentRepositoryTest`/`PostRepositoryTest` deleted (placeholder `assertTrue(true)`). `PostListViewModelTest`: added the `isVideo`/`isCrosspost` constructor params. `hilt-android-testing` added to the catalog + `kspTest`/`testImplementation` wiring; `HiltIntegrationTest` got `@Config(application = HiltTestApplication)` (Robolectric instantiates the manifest Application, not Hilt's, so `HiltAndroidRule`'s `GeneratedComponentManager` check needs it); `MPDParserTest` pinned `@Config(sdk = 35)` (Robolectric 4.16 needs Java 21 for the default SDK-36 sandbox; toolchain is Java 17).
+2. **`bead4cc1` — the 12 legacy Java unit tests → Kotlin.** `Optional.of`/`ofNullable` and `StringUtils.join` moved into a companion object during the conversion (no longer `@JvmStatic`), which broke every Java static call site. Kotlin conversion notes: `Optional.empty()`/`of()` need explicit type arguments (no inference from the assertion context); `isExpired`/`isPresent` are properties; `StringUtils.join` takes a `MutableCollection` (`mutableListOf`); `MemoryDataStream.getInputStream()` → `inputStream` property; byte `+=` → explicit `toByte()` cast; `EdgeToEdgeInsetsTest` wires `ComposePrefsSingleton` + a directly-constructed `RedditAccountManager` in `@Before` (Robolectric doesn't run `RedReader.onCreate`) and its scrim test now targets `PMSendActivity` (its original target, `ChangelogActivity`, is now a Compose wrapper whose insets are handled by the composition instead of the legacy `ViewsBaseActivity` manual-scrim path); `MarkdownTokenizerTest` `findCloseWellBracketed` char literals → `.code`.
+3. **`59243c1d` — the 4 legacy Java instrumented tests → Kotlin + androidTest breakage.** BackNavigationUITest/BasicUITest/UITestReadSelfPost/UITestUtils converted (same API-drift reason). Also fixed pre-existing androidTest breakage from the Compose/Nav3 modernization that had left the source set unbuildable: `StartupBenchmark` called a `measureRepeated` signature that doesn't exist in benchmark-macro 1.3.3 and a non-existent `pressBack()` (now `device.pressKeyCode`/`Until.hasObject` with `iterations`+`compilationMode`); `CommentListScreenTest`/`SettingsScreenTest` were missing the `onNodeWithContentDescription` import.
+
+**Net (2026-08-20):** `testDebugUnitTest` **BUILD SUCCESSFUL — 88 tests, 0 failures** (19 suites). `src/test` is 19 .kt / 0 .java; `src/androidTest` is 10 .kt / 0 .java. The repo contains **no Java files at all**.
 
 ## Methodology
 
@@ -174,15 +176,25 @@ One commit closed the `cache` cluster + the third-party `GifDecoder` (build veri
 
 ## Next steps
 
-1. The `fragments/postsubmit` cluster (`PostSubmitContentFragment` 11 + `PostSubmitSubredditSelectionFragment` 7) + `activities/MainActivity.kt` (12) + `activities/ImageViewActivity.kt` (12) + `adapters/RedditListingManager.kt` (8) + `reddit/things/RedditUser.kt` (7) — the largest remaining clusters (nullability + a few missing imports / listener overrides).
-2. The 4–5-error files (`reddit/api/RedditAPICommentAction`, `reddit/RedditPostListItem`, `reddit/RedditAPI`, `common/PrefsBackup`, `activities/MainActivityCompose`) then the 2–3-error long tail across `reddit` (SubredditDetails, APIResponseHandler, RedditPostActions, the prepared/post + prepared/html leftovers), `common` (Optional, LinkHandler, Alarms, MemoryDataStream, MediaUtils, GenericFactory, CachedValue, Stream, TimestampUTC, Void, FileUtils, EventListenerSet, GenerationalCache, SharedPrefsWrapper, TriggerableThreadGroup, PrioritisedCachedThreadPool, CachedThreadPool), `work` (NewMessageWorker, WorkManagerInitializer), `activities` (InboxListingActivity, CommentListingActivity, CommentEditActivity, ViewsBaseActivity, ImgurUploadActivity), `listingcontrollers` (PostListingController), `di` (NetworkModule), `http` (OKHTTP), `image`, `receivers`, and `adapters` (the rest).
-3. Phase 6: reach green (0 errors).
-4. Phase 7: convert 16 Java test sources.
-5. Phase 8: verify.
+The migration is complete — no further build repair or test conversion remains. Remaining work is app-feature work, not conversion:
+
+1. **Compose migration (next phase):** replace the legacy Activities/Fragments with the new Compose screens (`navigation/` + `compose/ui/` exist and are tested, but the production entry points are still the converted legacy Activities).
+2. **Instrumented test execution:** the `src/androidTest` Espresso/Compose UI tests compile but need an emulator/device run (`connectedDebugAndroidTest`) — not exercisable in this environment; they also depend on the public `redreader_public_test` subreddit content.
+3. **`androidTest`/`benchmark` hygiene (optional):** `StartupBenchmark` was rewritten to a valid `measureRepeated` signature; a device run will confirm the timings are sane.
 
 ## Commit log (recent, 2026-08-16 → 2026-08-20)
 
-Recent commits moved the build from 2,575 → 160 (−94%):
+Recent commits moved the build from 2,575 → 0 (−100%) and converted all test sources:
+
+- `59243c1d` Convert the 4 legacy Java instrumented tests to Kotlin + fix androidTest source set breakage (StartupBenchmark signature, missing compose-ui-test import).
+- `bead4cc1` Convert the 12 legacy Java unit tests to Kotlin (Optional/StringUtils companion-object drift; Robolectric singleton wiring in EdgeToEdgeInsetsTest; scrim test retargeted to PMSendActivity).
+- `84893dfb` Fix unit test source set layout and Hilt/Robolectric test wiring (move 5 Compose tests to androidTest, drop 3 dead tests, hilt-android-testing + HiltTestApplication + MPD sdk pin).
+- `24f9c88f` Bump compileSdk to 37 for Compose BOM 2026.08.00 (compose-ui 1.12.0).
+- `4e094724` Fix converter nullability + signature drift across reddit/, prepared/, url/ and long tail (+ `@get:JvmName` clash fixes → 0 errors).
+- `bdb827c0` Fix converter nullability drift across common/ + prune orphaned Phase-3 WorkManager scaffolding.
+- `0dd7b288` Fix converter nullability drift in the listing-manager adapters + RedditUser.
+- `6eda9b1a` Fix converter nullability/visibility drift across the activities cluster + listing controllers.
+- `856e6cf1` Fix converter nullability drift in the postsubmit fragments + de-null common/streams to faithful form.
 
 - `5602e60e` fix converter nullability/visibility drift in the cache cluster + GifDecoder.
 - `dab33759` rebase the build scripts onto the new /opt/data/redreader-project layout (JAVA_HOME + repo cd paths; scratch dumps → redreader-project/tmp/).
