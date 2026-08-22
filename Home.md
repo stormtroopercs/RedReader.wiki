@@ -338,6 +338,49 @@ emulator dies mid-session (often right after a gradle run) — relaunch it whene
 The overall Nav3/Compose migration state is in "Compose UI interactive (2026-08-21)"
 and Architecture.md §1/§5.
 
+## Reference repos (local checkouts)
+
+Reference material under `/opt/data/redreader-project/` (sibling to `RedReader/`),
+cloned read-only for pattern reference — none of it is part of the RedReader build.
+
+- **`nav3-recipes/`** — official Navigation 3 recipes. Pins Navigation 3
+  **1.2.0-SNAPSHOT** + `activity-compose` **1.13.0**. The reference behind the
+  `72589dfb` back-owner fix ("Runtime launch (2026-08-21)"): RedReader's
+  `LocalNavigationEventDispatcherOwner` provider + Activity-scope back override
+  exist only because RedReader is on the older versions where the declarative back
+  API isn't auto-attached.
+- **`nowinandroid/`** — canonical Compose-first architecture reference
+  (multi-module, Hilt, Room, WorkManager). Not Nav3 (legacy `navigation-compose`) —
+  an idiom/structure reference, not a navigation reference.
+- **`compose-samples/`** — official `android/compose-samples` (6 independent sample
+  projects: JetLagged, JetNews, Jetcaster, Jetchat, Jetsnack, Reply).
+  **JetNews is the one that matters for RedReader:**
+  - A *news/post-list* app — the closest domain match to RedReader.
+  - **Version-aligned with RedReader's toolchain** — AGP **9.3.1**, Kotlin
+    **2.4.10**, Compose BOM **2026.08.00**, identical to RedReader's pins — so it's
+    a compilable reference without a toolchain change.
+  - A complete **Navigation 3 1.2.0-alpha07** implementation (`navigation3-runtime`
+    + `navigation3-ui`, `lifecycle-viewmodel-navigation3` **2.11.0** stable,
+    `activity-compose` **1.13.0**) — the newer surface where RedReader's back hack
+    is unnecessary.
+  - Mirrors RedReader's in-flight structure ~1:1 — `ui/navigation/` has
+    `Navigator.kt` (`navigate`/`goUp`/`PopUpTo`) and `NavigationState.kt`
+    (per-top-level `backStacks`, `primaryTopLevelKey`, `topLevelKey`,
+    `toDecoratedEntries`); `JetnewsNavDisplay.kt` (`NavDisplay` +
+    `rememberSceneState` + `SharedTransitionLayout`); a deep-link package
+    (`Uri.handleDeepLink(): List<NavKey>?`); nav3-scoped ViewModels
+    (`viewModel(factory = …, key = <NavKey>)`).
+  - **Canonical back handling — the target state RedReader is moving toward:**
+    `JetnewsNavDisplay` uses `rememberNavigationEventState` +
+    `NavigationBackHandler` (`androidx.navigationevent.compose`). That is the
+    declarative replacement for RedReader's `LocalNavigationEventDispatcherOwner`
+    provider (`72589dfb`) + the `baseActivityOnBackPressed` /
+    `baseActivityMustInterceptBack` override in `MainActivityCompose`. When
+    RedReader moves to nav3 1.2.0 + activity-compose 1.13.0, port this pattern.
+  - The other 5 samples are **not** Nav3 (legacy `navigation-compose`/fragment) —
+    idiom references for theming, adaptive layouts (Reply, Jetcaster
+    multi-form-factor), animation, and custom layouts, not for navigation.
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
