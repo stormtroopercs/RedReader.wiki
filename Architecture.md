@@ -195,7 +195,14 @@ render a user's comment listing — a bare post id maps to
 with the title derived the same way; the in-app user-profile "Comments" card
 now navigates to the `CommentList` route (it previously routed a comment
 listing through the post-list route, a dead end) and `LinkHandler`'s
-`u/<user>/comments` links are re-routed to it.
+`u/<user>/comments` links are re-routed to it. The in-app `UserProfile`
+screen was fixed (twelfth increment) — the Post/Comment karma cards now show
+the real `link_karma`/`comment_karma` (they were faked as `total/2`), the
+"Employee" badge is gated on `is_employee` (it was gated on `is_gold`), and
+the header loads the real avatar via `NetWrapper.fetchImage` (it was a
+placeholder icon) — and a `user_profile` cold-start deep link makes the
+in-app profile reachable for on-device verification (and is the entry point
+the user-profile link re-route — the final migration target — will use).
 
 ---
 
