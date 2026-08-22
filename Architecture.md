@@ -210,8 +210,15 @@ flow: fetch the current user's fullname, then `/api/unfriend` with it as the
 send-message, and a more-info dialog — and `LinkHandler`'s user-profile
 links open the in-app `UserProfile` route, so the legacy `UserProfileDialog`
 fragment (and an unused Compose stub) were retired, completing the
-user-profile leg of the migration.
+user-profile leg of the migration. The **in-app post-listing route was
+broadened** (fourteenth increment): `PostListViewModel` maps multireddits
+(`m/<name>` → `/me/m/<name>/`, `u/<user>/m/<name>` → that user's multireddit)
+and keeps `u/`/`m/` paths as the screen title, and `LinkHandler` +
+`RedditPostActions.GOTO_SUBREDDIT` re-routed the remaining pure-path listings
+(frontpage/all/popular by URL type, all five user listing types, multireddits)
+to the in-app `PostList` route — only search/unknown post listings still open
+the legacy `PostListingActivity`.
 
 ---
 
-*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes, and the user profile completed in-app (real block/unblock + parity) with the legacy `UserProfileDialog` retired).*
+*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes, the user profile completed in-app (real block/unblock + parity) with the legacy `UserProfileDialog` retired, and the in-app `PostList` route broadened to multireddits + all user post listings).*
