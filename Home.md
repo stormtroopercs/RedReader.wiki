@@ -389,6 +389,12 @@ cloned read-only for pattern reference — none of it is part of the RedReader b
   - The other 5 samples are **not** Nav3 (legacy `navigation-compose`/fragment) —
     idiom references for theming, adaptive layouts (Reply, Jetcaster
     multi-form-factor), animation, and custom layouts, not for navigation.
+- **`kotlin-docs/`** — source of the official Kotlin language docs (JetBrains
+  `kotlin-web-site`, ~303 topic pages under `docs/`). The language reference for
+  the Java→Kotlin conversion: nullability, SAM / `fun interface`, type-parameter
+  variance, `override` + visibility, `!!`/smart-cast, and `val`/`var` mutation
+  rules — the same constructs the "Build-repair units" de-null and
+  converter-drift fixes resolve against. Read-only; not part of the build.
 
 ## Methodology
 
@@ -397,6 +403,41 @@ cloned read-only for pattern reference — none of it is part of the RedReader b
 - **Root cause over per-line edits:** prefer de-nulling the base type (when original Java supports it) over scattering `!!` at call sites.
 - **Faithful to original Java:** type arguments follow what the original Java declares, not a blanket nullable convention. Use `git show <pre-conversion-commit>:<file>.java` as ground truth.
 - **Commit cadence:** per logical unit (per cluster/package), message states the specific cause + fix — no error-reduction numbers.
+
+## Compose migration roadmap (`.hermes` plan — snapshot 2026-08-20)
+
+The detailed working plan for the Compose migration is in the session plan file
+`.hermes/plans/2026-08-20_193009-compose-ui-migration.md` (under
+`/opt/data/redreader-project/`). It decomposes "Next steps" item 2 into a gap
+table + phases C1–C7 with per-phase verification gates. **Snapshot from
+2026-08-20** — C1 (OAuth login + account state) has since landed
+(`34e5eb85`, `9dbd6446`), so read the table as the original gap inventory,
+not the live state.
+
+**Gap inventory (as of 2026-08-20):**
+
+| # | Gap | Severity |
+|---|-----|----------|
+| G1 | No login entry point in the Compose world; the `OAuthLogin` route was a TODO that just `goBack()`ed | **Critical** — app read-only/bricked for new users |
+| G2 | No account state on home: no account chip, no account list/switch, no sign out | High |
+| G3 | No first-launch flow (Reddit Terms acceptance, changelog announcement) | Medium |
+| G4 | Post list: no link→WebView, no vote, menu items TODO (share/save/report), no pagination | High |
+| G5 | Comment list: no post header, no link click, no vote/save/report, no reply wiring, no pagination | High |
+| G6 | Write actions unimplemented: submit post, reply, inbox load/mark-read/send | High |
+| G7 | Subreddit search is Room-local only (network search/popular/subscribed unconnected) | Medium |
+| G8 | Home is 3 hardcoded tabs; legacy MainMenu had subscribed lists + search/inbox entries | Medium |
+| G9 | Deep links: `MainActivityCompose` had no intent handling (legacy routed via `LinkDispatchActivity`) | Medium |
+| G10 | Settings menu TODOs: storage chooser, changelog, license, GitHub | Low |
+| G11 | Dead code: unreferenced `AdaptiveNavigation.kt` + the whole legacy UI (`activities/`, `fragments/`, `adapters/`, `views/`, …) | Cleanup |
+| G12 | `AlbumScreen` existed but had no route to it | Low-Medium |
+
+**Phases:** C1 login & account state → C2 post-list interactions (links, vote, menu, pagination, thumbnails) → C3 comment detail (header, links, actions, reply wiring, pagination) → C4 write flows (submit, real inbox, network subreddit search, real home menu) → C5 deep links + settings menu → C6 legacy UI removal (the payoff: triage the dead, batch-delete per package, clean the manifest) → C7 tests + wiki.
+
+**Verification gates (no emulator):** `compileDebugKotlin` 0 errors → `assembleDebug` BUILD SUCCESSFUL → `testDebugUnitTest` green → code review against the legacy file named in each task.
+
+**Already-available API surface for wiring:** `RedditAPI.submit/.comment/.editComment/.action/.markAllAsRead/.report/.searchSubreddits/.popularSubreddits/.subscribedSubreddits/.getUser/.sendReplies`; `RedditOAuth.completeLogin(activity, uri, onDone)` (full login incl. `addAccount` + `defaultAccount`); `RedditAccountManager.addAccount/getDefaultAccount/getAccounts/removeAccount/defaultAccount=`.
+
+**Risks (from the plan):** no emulator → UI verified by compile + unit tests + review, not visually (highest-risk: WebView interop, vote-state UI); `RedditOAuth.completeLogin` takes an `AppCompatActivity` (verify the Compose activity chain reaches one); the post-header (C3.1) may need a second request; scope control — C1 + C2.1 links + C3.2 links is the minimal usable app.
 
 ## Next steps
 
