@@ -1,6 +1,6 @@
 # RedReader Java → Kotlin Migration Roadmap
 
-**Status:** ✅ Migration complete — and the Compose UI is now interactive end-to-end. All 519 main-source Java files and all 16 Java test sources converted to Kotlin (0 Java left in the whole repo). `compileDebugKotlin` is green (0 errors, down from the 2,575 baseline), `assembleDebug` builds a working APK, `testDebugUnitTest` passes (88 tests, 0 failures), and on-device runs (2026-08-21) verified `MainActivityCompose` launches, renders the main screen, handles system back, navigates into the child routes (post list → live Reddit API request), opens the real Reddit OAuth login in the WebView, and exposes the runtime client-ID override in Compose Settings — after fixing the two runtime startup crashes, the Navigation 3 frozen back stack, and the missing Hilt wiring on the launcher activity.
+**Status:** ✅ Migration complete — and the Compose UI is now interactive end-to-end, with the Compose instrumented-test suite green on-device. All 519 main-source Java files and all 16 Java test sources converted to Kotlin (0 Java left in the whole repo). `compileDebugKotlin` is green (0 errors, down from the 2,575 baseline), `assembleDebug` builds a working APK, `testDebugUnitTest` passes (88 tests, 0 failures), and on-device runs (2026-08-21) verified `MainActivityCompose` launches, renders the main screen, handles system back, navigates into the child routes (post list → live Reddit API request), opens the real Reddit OAuth login in the WebView, and exposes the runtime client-ID override in Compose Settings — after fixing the two runtime startup crashes, the Navigation 3 frozen back stack, and the missing Hilt wiring on the launcher activity. The 12 Compose screen instrumented tests now pass on the emulator (see "Instrumented tests green (2026-08-21)"), and the htmlView WebView-history back bug they surfaced is fixed.
 
 ## Build status
 
@@ -9,10 +9,11 @@
 | Current build errors | **0** |
 | Baseline (2026-08-16) | 2,575 |
 | Reduction | **−2,575 (100%)** |
-| Source files (main) | 492 .kt, 0 .java (100% Kotlin) |
-| Source files (test) | 19 .kt, 0 .java (`src/test`); 10 .kt, 0 .java (`src/androidTest`) |
+| Source files (main) | 493 .kt, 0 .java (100% Kotlin) |
+| Source files (test) | 19 .kt, 0 .java (`src/test`); 7 .kt, 0 .java (`src/androidTest`) |
 | `assembleDebug` | ✅ BUILD SUCCESSFUL (39 MB debug APK) |
 | `testDebugUnitTest` | ✅ 88 tests, 0 failures (19 suites) |
+| `connectedDebugAndroidTest` (API 34) | ✅ 21/25 pass, 1 skipped (API-36-only); 3 `StartupBenchmark` tests fail on `pm grant` (pre-existing env issue, see below) |
 | Emulator launch (API 34, `emulator_redreader`) | ✅ launches, renders, back + navigation into child routes, OAuth WebView, client-ID override (2026-08-21) |
 | SDK levels | compileSdk 37 / targetSdk 37 / minSdk 23 |
 
@@ -189,6 +190,21 @@ Also on 2026-08-21 (repo hygiene + docs, all verified): `ee13abe8` moved 12 loos
 
 **Net (2026-08-21, interactive):** the Compose UI is interactive end-to-end. Live content still requires a Reddit OAuth client ID + account — the pipeline is complete (sign-in row → OAuth WebView → `completeLogin` → account saved → `PostListViewModel` live fetch), gated only on the user's client ID (Settings → Network → client-ID override, or a build-injected `reddit_auth.txt` per CONTRIBUTING.md). `testDebugUnitTest` still green (88 tests, 0 failures).
 
+## Instrumented tests green (2026-08-21) — `connectedDebugAndroidTest` verified on-device
+
+The 12 Compose screen instrumented tests (Main/Settings/CommentList/Inbox/UserProfile) and the 9 surviving `BackNavigationUITest` cases were all failing on the first real-device run. Each failure class has a distinct root cause, all fixed:
+
+1. **`5b955c62` — get the Compose instrumented-test suite green on-device.**
+   - **Compose-test host resolution:** `createComposeRule()` launches a plain `ComponentActivity` to host `setContent`; with no matching declaration in the app package the intent resolves to the *test* process ("resolved to different process") and every Compose test fails. Declared `androidx.activity.ComponentActivity` in the app manifest (and dropped the now-redundant `ui-test-manifest` dependency).
+   - **Hilt component-holder host:** screens that call `hiltViewModel()` (Inbox/UserProfile/CommentList) need an `@AndroidEntryPoint` host. An `@AndroidEntryPoint` declared in the **androidTest** source set is not part of the app APK's `SingletonComponent`, so its `GeneratedInjector` is never wired and `inject()` throws `ClassCastException`. Added `compose/ui/HiltTestHostActivity` in the **app (main)** source set so it joins the app's Hilt graph.
+   - **`CommentListViewModel` was a real in-app crash:** it was a plain `ViewModel` with a `(Context, postId)` constructor, so `hiltViewModel()` could never construct it. Made it `@HiltViewModel` with `@Inject constructor(@ApplicationContext)` and moved the changing `postId` into a `fetchComments(postId)` call triggered by `RealCommentListScreen`'s `LaunchedEffect(postId)` (matching the post-list screen's pattern).
+   - **Test-side fixes:** `CommentListScreenTest` content wrapped in `RRComposeContextTest` (provides `LocalComposeTheme`/`LocalComposePrefs`/`LocalLauncher` that the error/loading views consume); `MainScreenTest` clicks the settings `Icon` by content description; `SettingsScreenTest` scrolls the `LazyColumn` to reach the below-the-fold categories; `UserProfileScreenTest` accepts the loading indicator *or* the terminal error/Retry view (the anonymous fetch fails fast on the host, so the loading frame is transient).
+2. **`f9bb95cd` — fix the htmlView WebView-history back bug the tests surfaced, and drop dead `MainActivity` UI tests.** `HtmlViewActivity` (a `ComposeBaseActivity`) never consumed system back to walk the WebView's own history — `ComposeBaseActivity` deliberately routes system back through `BaseActivity`'s `OnBackPressedCallback` (a Compose `BackHandler` there is a no-op, and its `canGoBack()`-as-state form would race the real WebView state), so back closed the activity immediately (`DESTROYED` instead of `RESUMED`). Fixed at the designed override point: `HtmlViewScreen` gained an `onWebViewCreated` callback (the top-bar back button now also walks history first), and `HtmlViewActivity` overrides `baseActivityOnBackPressed()` (consume the press with `WebView.goBack()` while `canGoBack()` is true — a synchronous read of the real WebView state) and `baseActivityMustInterceptBack()` (report current history for the predictive-back path). Also removed the instrumented tests that target the retired `MainActivity` (removed from the manifest in the Compose migration, so an unregistered activity can never launch): `BasicUITest`, `UITestReadSelfPost`, the orphaned `UITestUtils` helper, and the three `mainActivity_*` cases in `BackNavigationUITest`.
+
+**`StartupBenchmark` (3 tests) — pre-existing environment failure, not a code fault.** `MacrobenchmarkRule` (benchmark-macro 1.3.3) auto-grants *all* of the app's runtime permissions; the app's `READ/WRITE_EXTERNAL_STORAGE` are declared `maxSdkVersion="28"`, so on the API-34 emulator `pm grant` fails ("Failed to grant permissions"). The rule has no constructor to pass an explicit permission set. These 3 fail identically before and after the Compose work.
+
+**Net (2026-08-21, instrumented):** `connectedDebugAndroidTest` on `emulator-5554` (API 34) runs **25 tests — 21 pass, 1 skipped** (the API-36-only predictive-back case), **3 fail** (the pre-existing `StartupBenchmark` permission grants). All 12 Compose screen tests and all 9 surviving `BackNavigationUITest` cases (including the previously-failing `htmlView_withHistory_backNavigatesHistoryThenExits`) pass. `testDebugUnitTest` still green (88 tests, 0 failures).
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
@@ -203,13 +219,15 @@ The migration is complete and the Compose UI is interactive end-to-end (verified
 
 1. **Live-content verification with real credentials:** once a client ID is supplied, confirm `r/<subreddit>` post lists and comment lists render live data end-to-end on the emulator (the fetch path is wired — `PostListViewModel` → `RedditAPI` → cache — but has only been exercised up to the client-ID error).
 2. **Compose migration (main phase):** replace the legacy Activities/Fragments with the new Compose screens, one by one — post list → comment list → inbox → user profile — then retire each retired legacy Activity from the manifest.
-3. **Instrumented test execution:** the `src/androidTest` Espresso/Compose UI tests compile and the emulator is available (`emulator_redreader`, API 34) — a `connectedDebugAndroidTest` run is the remaining verification; these tests also depend on the public `redreader_public_test` subreddit content (and a client ID for anything authenticated).
-4. **`androidTest`/`benchmark` hygiene (optional):** `StartupBenchmark` was rewritten to a valid `measureRepeated` signature; a device run will confirm the timings are sane.
+3. **Instrumented test execution (done for the Compose + live-legacy suites):** `connectedDebugAndroidTest` now runs green on the emulator (`emulator_redreader`, API 34) — all 12 Compose screen tests and the 9 surviving `BackNavigationUITest` cases pass (2026-08-21). Only the 3 `StartupBenchmark` tests fail, on a pre-existing `pm grant` environment issue (the app's legacy `READ/WRITE_EXTERNAL_STORAGE` is `maxSdkVersion="28"` and can't be granted on API 34). The `postListing_*`/`htmlView_*` cases depend on the public `redreader_public_test` subreddit content (and a client ID for anything authenticated).
+4. **`androidTest`/`benchmark` hygiene (optional):** the 3 `StartupBenchmark` permission grants would pass on a device that still has the legacy storage permissions changeable (API ≤ 28); on API 34+ they need the `maxSdkVersion` permissions dropped or a custom grant rule. A device run will also confirm the startup timings are sane.
 
 ## Commit log (recent, 2026-08-16 → 2026-08-21)
 
-Recent commits moved the build from 2,575 → 0 (−100%), converted all test sources, made the first on-device launch work, and made the Compose UI interactive end-to-end:
+Recent commits moved the build from 2,575 → 0 (−100%), converted all test sources, made the first on-device launch work, made the Compose UI interactive end-to-end, and got the Compose instrumented-test suite green on-device:
 
+- `f9bb95cd` Fix the htmlView WebView-history back bug (HtmlViewActivity overrides baseActivityOnBackPressed/baseActivityMustInterceptBack; HtmlViewScreen onWebViewCreated callback) + drop dead MainActivity-targeting UI tests (BasicUITest, UITestReadSelfPost, UITestUtils, 3 mainActivity_* cases).
+- `5b955c62` Get the Compose instrumented-test suite green on-device (declare ComponentActivity host + HiltTestHostActivity in main for hiltViewModel(); CommentListViewModel → @HiltViewModel + fetchComments(postId); test-side theme/scroll/loading fixes).
 - `34e5eb85` Wire the Compose auth and client-ID config pipeline (OAuthLogin entry → `RedditOAuth.completeLogin`; Main account row observing `RedditAccountManager`; Settings `StringSetting` + Network client-ID override field; `pref_reddit_client_id_override_set`).
 - `9dbd6446` Make `MainActivityCompose` a Hilt component holder (`@AndroidEntryPoint`) so `hiltViewModel()` in the Compose screens resolves.
 - `22195c37` Fix the Navigation 3 frozen back stack (`NavigationState.activeBackStack` — live per-top-level `SnapshotStateList` — passed to `NavDisplay`).

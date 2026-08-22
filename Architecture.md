@@ -1,7 +1,7 @@
 # RedReader — Architecture
 
 > Overview of the current codebase architecture as of the
-> `java-to-kotlin-conversion` branch (492 `.kt` / 0 `.java` in main sources).
+> `java-to-kotlin-conversion` branch (493 `.kt` / 0 `.java` in main sources).
 > Companion to the [Roadmap](./Home.md).
 
 ---
@@ -39,10 +39,10 @@ green `compileDebugKotlin`.
 │    hosted via compose/activity/ComposeBaseActivity            │
 │    routing via Navigation 3 (NavDisplay + entryProvider)      │
 ├──────────────────────────────────────────────────────────────┤
-│ ViewModels — navigation/*ViewModel.kt  (5 @HiltViewModel + 1 plain) │
+│ ViewModels — navigation/*ViewModel.kt  (6 @HiltViewModel)        │
 │  PostListViewModel, InboxViewModel, SettingsViewModel,         │
-│  UserProfileViewModel, SubredditSearchViewModel  (@HiltViewModel)   │
-│  CommentListViewModel (plain ViewModel)                           │
+│  UserProfileViewModel, SubredditSearchViewModel,               │
+│  CommentListViewModel  (@HiltViewModel; postId via fetch call)  │
 │  fetch pattern: CacheRequest + CacheRequestCallbacks + RedditAPI
 ├──────────────────────────────────────────────────────────────┤
 │ DI — Hilt  (RedReader.kt: Application @HiltAndroidApp)        │
@@ -87,7 +87,11 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
   `di/` (ApplicationModule, DatabaseModule). The legacy (View-system)
   activities are *not* entry points — they reach singletons through the
   `getInstance()` accessors, which lazily resolve from the Hilt root
-  component (see Roadmap, Runtime launch).
+  component (see Roadmap, Runtime launch). `compose/ui/HiltTestHostActivity`
+  is a test-only `@AndroidEntryPoint` declared in the *app* (main) source set
+  so the Compose screen tests that call `hiltViewModel()` get a Hilt
+  component-holder host — an `@AndroidEntryPoint` in the androidTest source
+  set would not join the app APK's `SingletonComponent`.
   Note: `reddit/api/RedditOAuth` deliberately stays a Kotlin `object`
   (not a Hilt `@Inject` class) — its ~74 call sites are static-style
   `RedditOAuth.method(...)` / object-member imports and it has zero DI
