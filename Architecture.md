@@ -1,7 +1,7 @@
 # RedReader — Architecture
 
 > Overview of the current codebase architecture as of the
-> `java-to-kotlin-conversion` branch (487 `.kt` / 0 `.java` in main sources).
+> `java-to-kotlin-conversion` branch (486 `.kt` / 0 `.java` in main sources).
 > Companion to the [Roadmap](./Home.md).
 
 ---
@@ -133,7 +133,7 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 
 ## 5. The migration in one sentence
 
-The Java→Kotlin conversion is complete — all 513 Kotlin files (487 main /
+The Java→Kotlin conversion is complete — all 512 Kotlin files (486 main /
 19 test / 7 androidTest) and all 16 test sources are Kotlin, `compileDebugKotlin` is green (0 errors, down
 from the 2,575 baseline), `assembleDebug` builds the APK, and
 `testDebugUnitTest` passes (88 tests) — and the Compose UI is interactive
@@ -141,14 +141,14 @@ end-to-end on-device (2026-08-21: `MainActivityCompose` launches, navigates
 into the child routes, opens the OAuth WebView, and exposes the client-ID
 override in Settings — after fixing two runtime startup crashes, the
 Navigation 3 frozen back stack, and the missing Hilt launcher wiring). The
-Compose-migration cutover is underway (2026-08-21, five increments): the
+Compose-migration cutover is underway (2026-08-22, six increments): the
 Compose `SettingsScreen` About items are real — Changelog navigates to the
 in-app Compose Changelog route, License opens `license.html` via
 `HtmlViewActivity.showAsset`, GitHub fires an `ACTION_VIEW`; the
 Compose **inbox** fetches the real Reddit inbox (`/message/inbox.json`
 via the `CacheRequest`/`decodeRedditThingFromStream` pattern, with local
 mark-as-read state) and is reachable from the main screen's "Messages"
-row; and **three legacy Activities are retired** — `InboxListingActivity`
+row; and **four legacy Activities are retired** — `InboxListingActivity`
 (its notification + legacy main-menu entry points re-routed to the Compose
 inbox through a cold-start deep link on `MainActivityCompose`, its
 exclusive dependencies deleted), `ChangelogActivity` (the thin Compose
@@ -158,13 +158,16 @@ Settings top level so back returns to settings), and `SubredditSearchActivity`
 (the thin Compose wrapper whose only caller, the legacy main-menu search
 item, now deep-links into the in-app Compose subreddit search route, which
 also replaced the wrapper's TODO-stub subreddit handler with real
-`PostList(subreddit)` navigation). `MainActivityCompose` now handles
+`PostList(subreddit)` navigation), and `AlbumListingActivity` (the thin
+Compose wrapper whose only caller, `LinkHandler`'s imgur/reddit-gallery
+album links, now deep-links into the in-app Compose `Album` route with the
+album URL in a second extra). `MainActivityCompose` now handles
 cold-start deep-link extras (`EXTRA_DEEP_LINK`: `inbox` / `changelog` /
-`search`). The settings flow as a whole still lands on the legacy
+`search` / `album`). The settings flow as a whole still lands on the legacy
 `SettingsFragment` (~240 preferences vs the Compose screen's ~18), and
 the remaining Activities are still reachable via the Compose flow's
 `LocalLauncher` escape hatch, deep links, or legacy callers.
 
 ---
 
-*Updated: 2026-08-21 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, and three legacy Activities retired: `InboxListingActivity`, `ChangelogActivity`, `SubredditSearchActivity`).*
+*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, and four legacy Activities retired: `InboxListingActivity`, `ChangelogActivity`, `SubredditSearchActivity`, `AlbumListingActivity`).*
