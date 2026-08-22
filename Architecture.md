@@ -1,7 +1,7 @@
 # RedReader — Architecture
 
 > Overview of the current codebase architecture as of the
-> `java-to-kotlin-conversion` branch (485 `.kt` / 0 `.java` in main sources).
+> `java-to-kotlin-conversion` branch (484 `.kt` / 0 `.java` in main sources).
 > Companion to the [Roadmap](./Home.md).
 
 ---
@@ -133,7 +133,7 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 
 ## 5. The migration in one sentence
 
-The Java→Kotlin conversion is complete — all 511 Kotlin files (485 main /
+The Java→Kotlin conversion is complete — all 510 Kotlin files (484 main /
 19 test / 7 androidTest) and all 16 test sources are Kotlin, `compileDebugKotlin` is green (0 errors, down
 from the 2,575 baseline), `assembleDebug` builds the APK, and
 `testDebugUnitTest` passes (88 tests) — and the Compose UI is interactive
@@ -141,14 +141,14 @@ end-to-end on-device (2026-08-21: `MainActivityCompose` launches, navigates
 into the child routes, opens the OAuth WebView, and exposes the client-ID
 override in Settings — after fixing two runtime startup crashes, the
 Navigation 3 frozen back stack, and the missing Hilt launcher wiring). The
-Compose-migration cutover is underway (2026-08-22, seven increments): the
+Compose-migration cutover is underway (2026-08-22, eight increments): the
 Compose `SettingsScreen` About items are real — Changelog navigates to the
 in-app Compose Changelog route, License opens `license.html` via
 `HtmlViewActivity.showAsset`, GitHub fires an `ACTION_VIEW`; the
 Compose **inbox** fetches the real Reddit inbox (`/message/inbox.json`
 via the `CacheRequest`/`decodeRedditThingFromStream` pattern, with local
 mark-as-read state) and is reachable from the main screen's "Messages"
-row; and **five legacy Activities are retired** — `InboxListingActivity`
+row; and **six legacy Activities are retired** — `InboxListingActivity`
 (its notification + legacy main-menu entry points re-routed to the Compose
 inbox through a cold-start deep link on `MainActivityCompose`, its
 exclusive dependencies deleted), `ChangelogActivity` (the thin Compose
@@ -164,13 +164,19 @@ album links, now deep-links into the in-app Compose `Album` route with the
 album URL in a second extra), and `CommentReplyActivity` (the thin Compose
 wrapper whose two callers, the legacy post/comment "reply" actions, now
 deep-link into the in-app Compose `CommentReply` route with the parent
-id-and-type in a second extra). `MainActivityCompose` now handles
+id-and-type in a second extra), and `RedditTermsActivity` (the thin Compose
+wrapper whose two callers, the "accept terms" error resolution and the
+Compose context's terms entry point, now deep-link into the in-app Compose
+`RedditTerms` route; its dead first-launch gate in the legacy `MainActivity`
+was removed). All six were the thin Compose wrappers — the remaining
+Activities are legacy view-based content screens, shared utilities, or
+external/OAuth entry points. `MainActivityCompose` now handles
 cold-start deep-link extras (`EXTRA_DEEP_LINK`: `inbox` / `changelog` /
-`search` / `album` / `comment_reply`). The settings flow as a whole still
-lands on the legacy `SettingsFragment` (~240 preferences vs the Compose
+`search` / `album` / `comment_reply` / `terms`). The settings flow as a whole
+still lands on the legacy `SettingsFragment` (~240 preferences vs the Compose
 screen's ~18), and the remaining Activities are still reachable via the
 Compose flow's `LocalLauncher` escape hatch, deep links, or legacy callers.
 
 ---
 
-*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, and five legacy Activities retired: `InboxListingActivity`, `ChangelogActivity`, `SubredditSearchActivity`, `AlbumListingActivity`, `CommentReplyActivity`).*
+*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, and six legacy Activities retired: `InboxListingActivity`, `ChangelogActivity`, `SubredditSearchActivity`, `AlbumListingActivity`, `CommentReplyActivity`, `RedditTermsActivity`).*
