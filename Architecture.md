@@ -183,7 +183,12 @@ live-data `Real*` screens, via `"post_listing"` / `"comment_listing"`
 cold-start deep-link extras) instead of the legacy
 `PostListingActivity`/`CommentListingActivity`, which are retained for the
 multireddit/user/search and user/unknown listing types the Compose routes
-don't cover yet.
+don't cover yet. The in-app `PostList` was **generalized** (tenth increment)
+to render any post listing — subreddits plus frontpage / popular / all and
+`u/<user>/submitted` — by mapping the listing path to the matching Reddit
+listing URL (which also fixed the Main screen's frontpage item, previously
+404'ing on `r/frontpage`) and deriving the screen title from the path;
+`LinkHandler`'s `u/<user>/submitted` links are re-routed to that route.
 
 ---
 
