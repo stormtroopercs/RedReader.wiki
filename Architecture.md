@@ -122,7 +122,14 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 - Bytecode target Java **17** (`java = "17"` → `sourceCompatibility`/
   `targetCompatibility`); no `jvmToolchain` pin. Local dev uses JDK 17,
   CI (`build.yml`) runs JDK 21 — both emit identical 17-bytecode, so the
-  split is not a correctness issue.
+  split is not a correctness issue. NDK 27.3.13750724 is declared in the
+  catalog but installed by CI only.
+- **Local toolchain & KVM emulator:** no system Java/SDK — build + run against
+  `/opt/data/redreader-project/` (JDK 17 `jdk-17.0.17+10`, `android-sdk` at
+  `ANDROID_SDK_ROOT`, AVD `emulator_redreader` = x86_64/API 34 booted via
+  `sg kvm ... emulator -avd emulator_redreader -port 5554`). Full paths, env,
+  launch command, the `kvm`-group pitfall, and on-device test targets are in
+  the **Toolchain & emulator setup** section of the [Roadmap](./Home.md).
 
 ## 5. The migration in one sentence
 

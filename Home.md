@@ -251,6 +251,83 @@ With the Compose inbox now fetching real data and reachable, the legacy `InboxLi
 - **Retired file (1).** `SubredditSearchActivity.kt` deleted; its manifest entry removed.
 - **On-device verified (2026-08-21):** launching `MainActivityCompose` with the `"search"` deep-link extra opens the Compose subreddit search screen ("Search Subreddits" + the "Type to search subreddits" prompt) and system back returns to the main screen. `compileDebugKotlin` green; `testDebugUnitTest` green (88/0); the 5 Compose screen instrumented-test classes re-run green on `emulator-5554`.
 
+## Toolchain & emulator setup
+
+Everything builds and runs against a self-contained toolchain under
+`/opt/data/redreader-project/` — there is **no system Java** and **no system
+Android SDK** on this host. Verified 2026-08-22 (user `hermes`,
+`HOME=/opt/data/home`, `ANDROID_SDK_ROOT` already exported in the shell).
+This is the setup that reproduces and verifies the two runtime startup
+crashes in "Runtime launch (2026-08-21)" and every on-device check below.
+
+### Layout
+
+| Thing | Path / value |
+|-------|--------------|
+| Repo | `/opt/data/redreader-project/RedReader` (branch `java-to-kotlin-conversion`) |
+| JDK (build + emulator) | `/opt/data/redreader-project/jdk-17.0.17+10` — Temurin OpenJDK **17.0.17+10** (no system java; set `JAVA_HOME` before gradle / `avdmanager`) |
+| Android SDK | `/opt/data/redreader-project/android-sdk` (exported `ANDROID_SDK_ROOT`; `local.properties` → `sdk.dir`) |
+| Platforms | `android-36`, `android-37.0`, `android-37.1` present (compose-ui 1.12.0 needs compileSdk ≥ 37) |
+| NDK | declared `27.3.13750724` in the catalog; **installed by CI only** — not on the local box (the app builds without it) |
+| Working AVD | `emulator_redreader` — x86_64, API 34 (google_apis), pixel; at `$HOME/.android/avd/` |
+| Emulator binary | `/opt/data/redreader-project/android-sdk/emulator/emulator` — version 37.1.11.0 |
+| adb | `/opt/data/redreader-project/android-sdk/platform-tools/adb` |
+| KVM | `/dev/kvm` passed in (mode 660, `root:kvm`); `hermes` is in the `kvm` group (gid 993) |
+
+### Build env (what `scripts/` already export)
+
+```bash
+export JAVA_HOME=/opt/data/redreader-project/jdk-17.0.17+10
+export ANDROID_SDK_ROOT=/opt/data/redreader-project/android-sdk
+cd /opt/data/redreader-project/RedReader
+./gradlew compileDebugKotlin --no-daemon   # scripts/build_check.sh / verify_unit.sh wrap this
+```
+
+Toolchain pins (from `gradle/libs.versions.toml` + `build.gradle.kts`):
+AGP **9.3.1** · Kotlin **2.4.10** · Gradle **9.6.1** · Compose BOM **2026.08.00**
+(resolves `compose-ui` 1.12.0) · `androidx-activity-compose` **1.10.1** ·
+Navigation 3 `androidx.navigation3` **1.0.0** (resolves **1.0.1**) ·
+`lifecycle-viewmodel-navigation3` 2.11.0-beta01 · NDK 27.3.13750724 (CI).
+Bytecode target is Java 17. CI (`.github/workflows/build.yml`) runs **JDK 21** and
+installs the declared NDK from the catalog via `sdkmanager`; local dev uses JDK 17 —
+both emit identical 17-bytecode, so the split is not a correctness issue.
+
+### Emulator (KVM) launch
+
+The AVD boots only under KVM, and the `hermes` shell does not auto-pick up the `kvm`
+group, so wrap the launch in `sg kvm` and run it in the background:
+
+```bash
+export ANDROID_SDK_ROOT=/opt/data/redreader-project/android-sdk
+export JAVA_HOME=/opt/data/redreader-project/jdk-17.0.17+10
+sg kvm -c "$ANDROID_SDK_ROOT/emulator/emulator -avd emulator_redreader \
+  -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect \
+  -no-snapshot -port 5554"
+```
+
+It boots in ~20–33 s; `adb devices` then shows `emulator-5554` (device). The
+emulator dies mid-session (often right after a gradle run) — relaunch it whenever
+`adb devices` comes back empty.
+
+> **Pitfall:** the `kvm` group in `/etc/group` can vanish (container `/etc` reset), so
+> `sg kvm` fails with "no such group" and the emulator won't start. Restore with
+> passwordless sudo: `sudo -n groupadd -g 993 kvm && sudo -n usermod -aG kvm hermes`.
+> `avdmanager` also needs `JAVA_HOME` + `ANDROID_SDK_ROOT` set.
+
+### On-device test targets
+
+`connectedDebugAndroidTest` and the interactive checks run against `emulator-5554`
+(API 34). Note the 3 `StartupBenchmark` tests fail on `pm grant` because the app's
+`READ/WRITE_EXTERNAL_STORAGE` is `maxSdkVersion="28"` and can't be granted on API 34
+(pre-existing environment issue, not a code fault).
+
+**Where the runtime fixes live:** the two startup crashes this setup reproduces
+(`CacheManager not initialized by Hilt` — ContentProvider ordering; and
+`No NavigationEventDispatcher was provided via LocalNavigationEventDispatcherOwner`
+— the Nav3 back-navigation owner) are fixed in "Runtime launch (2026-08-21)".
+The overall Nav3/Compose migration state is in "Compose UI interactive (2026-08-21)"
+and Architecture.md §1/§5.
+
 ## Methodology
 
 - **Per-file isolation:** fix one file, verify build, commit.
