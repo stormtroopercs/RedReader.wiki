@@ -134,15 +134,18 @@ end-to-end on-device (2026-08-21: `MainActivityCompose` launches, navigates
 into the child routes, opens the OAuth WebView, and exposes the client-ID
 override in Settings — after fixing two runtime startup crashes, the
 Navigation 3 frozen back stack, and the missing Hilt launcher wiring). The
-Compose-migration cutover is underway (2026-08-21, first increment): the
+Compose-migration cutover is underway (2026-08-21, two increments): the
 Compose `SettingsScreen` About items are real — Changelog navigates to the
 in-app Compose Changelog route, License opens `license.html` via
-`HtmlViewActivity.showAsset`, GitHub fires an `ACTION_VIEW` — while the
-settings flow as a whole still lands on the legacy `SettingsFragment`
-(~240 preferences vs the Compose screen's ~18) and no Activity is dead yet
-(every manifest Activity is reachable via the Compose flow's `LocalLauncher`
-escape hatch, deep links, or legacy callers).
+`HtmlViewActivity.showAsset`, GitHub fires an `ACTION_VIEW` — and the
+Compose **inbox** fetches the real Reddit inbox (`/message/inbox.json`
+via the `CacheRequest`/`decodeRedditThingFromStream` pattern, with local
+mark-as-read state) and is reachable from the main screen's "Messages"
+row. The settings flow as a whole still lands on the legacy
+`SettingsFragment` (~240 preferences vs the Compose screen's ~18) and no
+Activity is dead yet (every manifest Activity is reachable via the Compose
+flow's `LocalLauncher` escape hatch, deep links, or legacy callers).
 
 ---
 
-*Updated: 2026-08-21 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; first Compose-cutover increment — Settings About items wired).*
+*Updated: 2026-08-21 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items + real inbox fetch/reachability).*
