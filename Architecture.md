@@ -1,7 +1,7 @@
 # RedReader — Architecture
 
 > Overview of the current codebase architecture as of the
-> `java-to-kotlin-conversion` branch (484 `.kt` / 0 `.java` in main sources).
+> `java-to-kotlin-conversion` branch (482 `.kt` / 0 `.java` in main sources).
 > Companion to the [Roadmap](./Home.md).
 
 ---
@@ -133,7 +133,7 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 
 ## 5. The migration in one sentence
 
-The Java→Kotlin conversion is complete — all 510 Kotlin files (484 main /
+The Java→Kotlin conversion is complete — all 508 Kotlin files (482 main /
 19 test / 7 androidTest) and all 16 test sources are Kotlin, `compileDebugKotlin` is green (0 errors, down
 from the 2,575 baseline), `assembleDebug` builds the APK, and
 `testDebugUnitTest` passes (88 tests) — and the Compose UI is interactive
@@ -141,7 +141,7 @@ end-to-end on-device (2026-08-21: `MainActivityCompose` launches, navigates
 into the child routes, opens the OAuth WebView, and exposes the client-ID
 override in Settings — after fixing two runtime startup crashes, the
 Navigation 3 frozen back stack, and the missing Hilt launcher wiring). The
-Compose-migration cutover is underway (2026-08-22, eight increments): the
+Compose-migration cutover is underway (2026-08-22, thirteen increments): the
 Compose `SettingsScreen` About items are real — Changelog navigates to the
 in-app Compose Changelog route, License opens `license.html` via
 `HtmlViewActivity.showAsset`, GitHub fires an `ACTION_VIEW`; the
@@ -201,9 +201,17 @@ the real `link_karma`/`comment_karma` (they were faked as `total/2`), the
 "Employee" badge is gated on `is_employee` (it was gated on `is_gold`), and
 the header loads the real avatar via `NetWrapper.fetchImage` (it was a
 placeholder icon) — and a `user_profile` cold-start deep link makes the
-in-app profile reachable for on-device verification (and is the entry point
-the user-profile link re-route — the final migration target — will use).
+in-app profile reachable for on-device verification. The **user profile is
+now fully in-app** (thirteenth increment): the in-app `UserProfile` screen
+carries the legacy dialog's full action set — real block/unblock via
+`RedditAPI.blockUser`/`unblockUser` (the unblock is the two-step legacy
+flow: fetch the current user's fullname, then `/api/unfriend` with it as the
+`container`), account age, suspended/friend/you badges, a signed-in-only
+send-message, and a more-info dialog — and `LinkHandler`'s user-profile
+links open the in-app `UserProfile` route, so the legacy `UserProfileDialog`
+fragment (and an unused Compose stub) were retired, completing the
+user-profile leg of the migration.
 
 ---
 
-*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, and the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes).*
+*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes, and the user profile completed in-app (real block/unblock + parity) with the legacy `UserProfileDialog` retired).*
