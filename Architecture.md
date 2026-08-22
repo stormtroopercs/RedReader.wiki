@@ -141,7 +141,7 @@ end-to-end on-device (2026-08-21: `MainActivityCompose` launches, navigates
 into the child routes, opens the OAuth WebView, and exposes the client-ID
 override in Settings — after fixing two runtime startup crashes, the
 Navigation 3 frozen back stack, and the missing Hilt launcher wiring). The
-Compose-migration cutover is underway (2026-08-22, thirteen increments): the
+Compose-migration cutover is underway (2026-08-22, fifteen increments): the
 Compose `SettingsScreen` About items are real — Changelog navigates to the
 in-app Compose Changelog route, License opens `license.html` via
 `HtmlViewActivity.showAsset`, GitHub fires an `ACTION_VIEW`; the
@@ -217,8 +217,15 @@ and keeps `u/`/`m/` paths as the screen title, and `LinkHandler` +
 `RedditPostActions.GOTO_SUBREDDIT` re-routed the remaining pure-path listings
 (frontpage/all/popular by URL type, all five user listing types, multireddits)
 to the in-app `PostList` route — only search/unknown post listings still open
-the legacy `PostListingActivity`.
+the legacy `PostListingActivity`. The **in-app post-listing route is now
+complete** (fifteenth increment): `PostList` carries a `searchQuery` and
+`PostListViewModel` builds a `SearchPostListURL` (global, subreddit-restricted
+with `restrict_sr`, or multireddit) for search listings, with the screen title
+`Search: <q>` / `<location>: <q>`; `LinkHandler`'s search post-listing links
+re-route to that route through the `post_listing` deep link (a new
+`EXTRA_POST_LISTING_SEARCH_QUERY` extra), so only the not-yet-modeled
+`UNKNOWN_POST_LISTING_URL` still opens the legacy `PostListingActivity`.
 
 ---
 
-*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes, the user profile completed in-app (real block/unblock + parity) with the legacy `UserProfileDialog` retired, and the in-app `PostList` route broadened to multireddits + all user post listings).*
+*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes, the user profile completed in-app (real block/unblock + parity) with the legacy `UserProfileDialog` retired, the in-app `PostList` route broadened to multireddits + all user post listings, and search listings modeled in-app (search/`PostList` route now complete — only `UNKNOWN_POST_LISTING_URL` still opens the legacy `PostListingActivity`)).*
