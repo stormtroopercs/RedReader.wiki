@@ -188,7 +188,14 @@ to render any post listing — subreddits plus frontpage / popular / all and
 `u/<user>/submitted` — by mapping the listing path to the matching Reddit
 listing URL (which also fixed the Main screen's frontpage item, previously
 404'ing on `r/frontpage`) and deriving the screen title from the path;
-`LinkHandler`'s `u/<user>/submitted` links are re-routed to that route.
+`LinkHandler`'s `u/<user>/submitted` links are re-routed to that route. The
+in-app `CommentList` was likewise **generalized** (eleventh increment) to
+render a user's comment listing — a bare post id maps to
+`/comments/<post-id>/`, a `u/<user>/comments` path to `/u/<user>/comments/` —
+with the title derived the same way; the in-app user-profile "Comments" card
+now navigates to the `CommentList` route (it previously routed a comment
+listing through the post-list route, a dead end) and `LinkHandler`'s
+`u/<user>/comments` links are re-routed to it.
 
 ---
 
