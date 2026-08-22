@@ -176,7 +176,15 @@ cold-start deep-link extras (`EXTRA_DEEP_LINK`: `inbox` / `changelog` /
 still lands on the legacy `SettingsFragment` (~240 preferences vs the Compose
 screen's ~18), and the remaining Activities are still reachable via the
 Compose flow's `LocalLauncher` escape hatch, deep links, or legacy callers.
+The **core content path is now Compose** (2026-08-22, ninth increment):
+`LinkHandler`'s subreddit post-listing and post comment-listing links open
+the in-app `PostList(subreddit)` / `CommentList(postId)` routes (the
+live-data `Real*` screens, via `"post_listing"` / `"comment_listing"`
+cold-start deep-link extras) instead of the legacy
+`PostListingActivity`/`CommentListingActivity`, which are retained for the
+multireddit/user/search and user/unknown listing types the Compose routes
+don't cover yet.
 
 ---
 
-*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, and six legacy Activities retired: `InboxListingActivity`, `ChangelogActivity`, `SubredditSearchActivity`, `AlbumListingActivity`, `CommentReplyActivity`, `RedditTermsActivity`).*
+*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, and the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes).*
