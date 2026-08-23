@@ -1,7 +1,7 @@
 # RedReader — Architecture
 
 > Overview of the current codebase architecture as of the
-> `java-to-kotlin-conversion` branch (450 `.kt` / 0 `.java` in main sources).
+> `java-to-kotlin-conversion` branch (442 `.kt` / 0 `.java` in main sources).
 > Companion to the [Roadmap](./Home.md).
 
 ---
@@ -67,13 +67,13 @@ green `compileDebugKotlin`.
 Vendor (separate root): jp/tomorrowkey/android/gifplayer
 ```
 
-Package size (`.kt`): `reddit/` 119 · `common/` 84 · `views/` 62 ·
-`compose/` 30 · `image/` 17 · `cache/` 17 · `fragments/` 15 ·
-`navigation/` 15 · `activities/` 14 · `io/` 13 · `adapters/` 10 ·
-`database/` 9 · `receivers/` 8 · `jsonwrap/` 8 · `http/` 7 ·
-`settings/` 5 · `repository/` 4 · `account/` 4 · `viewholders/` 3 · `di/` 2 —
-under `src/main/java/org/quantumbadger/redreader/` (the `listingcontrollers/`
-package was deleted with the listing stack).
+Package size (`.kt`): `reddit/` 119 · `common/` 84 · `views/` 57 ·
+`compose/` 30 · `image/` 17 · `cache/` 17 · `navigation/` 15 ·
+`fragments/` 15 · `activities/` 14 · `io/` 13 · `database/` 9 ·
+`adapters/` 9 · `receivers/` 8 · `jsonwrap/` 8 · `http/` 7 ·
+`settings/` 5 · `repository/` 4 · `account/` 4 · `viewholders/` 1 ·
+`di/` 2 — under `src/main/java/org/quantumbadger/redreader/` (the
+`listingcontrollers/` package was deleted with the listing stack).
 
 ## 3. Key mechanisms
 
@@ -138,7 +138,7 @@ package was deleted with the listing stack).
 
 ## 5. The migration in one sentence
 
-The Java→Kotlin conversion is complete — all 476 Kotlin files (450 main /
+The Java→Kotlin conversion is complete — all 468 Kotlin files (442 main /
 19 test / 7 androidTest) and all 16 test sources are Kotlin, `compileDebugKotlin` is green (0 errors, down
 from the 2,575 baseline), `assembleDebug` builds the APK, and
 `testDebugUnitTest` passes (88 tests) — and the Compose UI is interactive
@@ -146,7 +146,7 @@ end-to-end on-device (2026-08-21: `MainActivityCompose` launches, navigates
 into the child routes, opens the OAuth WebView, and exposes the client-ID
 override in Settings — after fixing two runtime startup crashes, the
 Navigation 3 frozen back stack, and the missing Hilt launcher wiring). The
-Compose-migration cutover is underway (2026-08-22, seventeen increments): the
+Compose-migration cutover is underway (2026-08-22, nineteen increments): the
 Compose `SettingsScreen` About items are real — Changelog navigates to the
 in-app Compose Changelog route, License opens `license.html` via
 `HtmlViewActivity.showAsset`, GitHub fires an `ACTION_VIEW`; the
@@ -229,8 +229,8 @@ with `restrict_sr`, or multireddit) for search listings, with the screen title
 `Search: <q>` / `<location>: <q>`; `LinkHandler`'s search post-listing links
 re-route to that route through the `post_listing` deep link (a new
 `EXTRA_POST_LISTING_SEARCH_QUERY` extra), so only the not-yet-modeled
-`UNKNOWN_POST_LISTING_URL` still opens the legacy `PostListingActivity`. The **legacy listing stack was retired** (sixteenth increment): with the in-app routes covering every modeled listing type and `LinkHandler` no longer routing any deep link to the legacy listing Activities (the `UNKNOWN_*_LISTING_URL` arms unreachable), the `PostListingActivity` / `CommentListingActivity` / `MoreCommentsListingActivity` Activities, the manifest-dead legacy `MainActivity`, `RefreshableActivity`, the two listing fragments, the two listing controllers, and their views/adapters/request/action classes (24 source files + a layout + 3 manifest entries) were deleted; the live `PostSelectionListener` was relocated to a top-level interface, `RedditPreparedPost` dropped its orphaned change-listener binding, and the five `postListing_*` back-navigation instrumented tests targeting the deleted `PostListingActivity` were removed — the in-app Compose `PostList`/`CommentList`/`UserProfile` screens are now the only listing paths. The **orphaned listing-stack components were pruned** (seventeenth increment): the 16th's mass deletion left nine files with zero remaining references — the session-listing dialog chain (`SessionListDialog` / `SessionListAdapter` / `SessionChangeListener`), `CommentPropertiesDialog`, `PostListingHeader`, `SwipableItemView`, `CommentSubThreadView`, `LoadingView`, and `GroupedRecyclerViewItemLoadingSpinner` — verified unreferenced across all source sets + the manifest + res, and deleted.
+`UNKNOWN_POST_LISTING_URL` still opens the legacy `PostListingActivity`. The **legacy listing stack was retired** (sixteenth increment): with the in-app routes covering every modeled listing type and `LinkHandler` no longer routing any deep link to the legacy listing Activities (the `UNKNOWN_*_LISTING_URL` arms unreachable), the `PostListingActivity` / `CommentListingActivity` / `MoreCommentsListingActivity` Activities, the manifest-dead legacy `MainActivity`, `RefreshableActivity`, the two listing fragments, the two listing controllers, and their views/adapters/request/action classes (24 source files + a layout + 3 manifest entries) were deleted; the live `PostSelectionListener` was relocated to a top-level interface, `RedditPreparedPost` dropped its orphaned change-listener binding, and the five `postListing_*` back-navigation instrumented tests targeting the deleted `PostListingActivity` were removed — the in-app Compose `PostList`/`CommentList`/`UserProfile` screens are now the only listing paths. The **orphaned listing-stack components were pruned** (seventeenth increment): the 16th's mass deletion left nine files with zero remaining references — the session-listing dialog chain (`SessionListDialog` / `SessionListAdapter` / `SessionChangeListener`), `CommentPropertiesDialog`, `PostListingHeader`, `SwipableItemView`, `CommentSubThreadView`, `LoadingView`, and `GroupedRecyclerViewItemLoadingSpinner` — verified unreferenced across all source sets + the manifest + res, and deleted. The **six second-generation orphan classes** were pruned (eighteenth increment): the 17th's deletion exposed `GroupedRecyclerViewItemView`, `SubredditItemViewHolder`, `VH3TextIcon`, `RRDHMAnimation`, `SwipeHistory`, and `LiveDHM` — reached by a delete-and-rescan-to-fixed-point sweep, each verified unreferenced across the full corpus. The **orphaned resources were pruned** (nineteenth increment): a res-XML reference sweep (all source sets + manifest + other res XML, including `values/` style references) deleted 36 layouts/drawables/colors/anim whose only consumers were the deleted legacy listing views, plus the `SubredditToolbar` ↔ `subreddit_header_toolbar` mutually-closed dead pair (deleted via a build-driven closure loop — the layout defines the `@+id` view IDs the class reads) and the third-generation orphan `IndentView`.
 
 ---
 
-*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes, the user profile completed in-app (real block/unblock + parity) with the legacy `UserProfileDialog` retired, the in-app `PostList` route broadened to multireddits + all user post listings, and search listings modeled in-app (search/`PostList` route now complete), and the legacy listing stack retired + its orphaned components pruned (the in-app `PostList`/`CommentList`/`UserProfile` screens are the only listing paths)).*
+*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes, the user profile completed in-app (real block/unblock + parity) with the legacy `UserProfileDialog` retired, the in-app `PostList` route broadened to multireddits + all user post listings, and search listings modeled in-app (search/`PostList` route now complete), and the legacy listing stack retired + its orphaned components and resources pruned (the in-app `PostList`/`CommentList`/`UserProfile` screens are the only listing paths)).*
