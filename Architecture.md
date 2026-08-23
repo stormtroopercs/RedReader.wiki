@@ -1,7 +1,7 @@
 # RedReader — Architecture
 
 > Overview of the current codebase architecture as of the
-> `java-to-kotlin-conversion` branch (482 `.kt` / 0 `.java` in main sources).
+> `java-to-kotlin-conversion` branch (459 `.kt` / 0 `.java` in main sources).
 > Companion to the [Roadmap](./Home.md).
 
 ---
@@ -14,10 +14,14 @@ The defining characteristic: **two UI paradigms coexist**, and the app is
 - **Launcher:** `activities/MainActivityCompose` (the only activity with
   `MAIN`/`LAUNCHER` in `AndroidManifest.xml`) — a `ComposeBaseActivity` that
   hosts the new Compose UI.
-- **Legacy UI (View system):** 26 activities, 20 fragments, 16 adapters,
-  3 viewholders, 74 custom views (`PostListingActivity`,
-  `CommentListingActivity`, `InboxListingActivity`, `OAuthLoginActivity`,
-  `SettingsActivity`, …) — all still declared in the manifest and wired.
+- **Legacy UI (View system):** the listing Activities (`PostListingActivity`,
+  `CommentListingActivity`, `MoreCommentsListingActivity`) and their
+  fragments/controllers/views/adapters were retired in the sixteenth cutover
+  increment — the in-app Compose `PostList`/`CommentList`/`UserProfile` screens
+  are the only listing paths. What remains: image viewing (`ImageViewActivity`),
+  post/comment submission (`PostSubmitActivity`, `CommentEditActivity`), OAuth
+  (`OAuthLoginActivity`), settings (`SettingsActivity`), and the other non-listing
+  Activities — all still declared in the manifest and wired.
 - **New UI (Jetpack Compose):** `navigation/` (15 files) + `compose/`
   (30 files) — screens, state, and routing that sit alongside the legacy
   stack; some flows still deep-link or fall back into legacy
@@ -63,12 +67,13 @@ green `compileDebugKotlin`.
 Vendor (separate root): jp/tomorrowkey/android/gifplayer
 ```
 
-Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
-`activities/` 26 · `compose/` 30 · `fragments/` 20 · `cache/` 17 ·
-`adapters/` 16 · `navigation/` 15 · `io/` 13 · `database/` 9 ·
-`http/` 7 · `settings/` 5 · `account/` 4 · `repository/` 4 ·
-`listingcontrollers/` 2 — under
-`src/main/java/org/quantumbadger/redreader/`.
+Package size (`.kt`): `reddit/` 119 · `common/` 84 · `views/` 66 ·
+`compose/` 30 · `image/` 17 · `fragments/` 17 · `cache/` 17 ·
+`navigation/` 15 · `activities/` 15 · `io/` 13 · `adapters/` 12 ·
+`database/` 9 · `receivers/` 8 · `jsonwrap/` 8 · `http/` 7 ·
+`settings/` 5 · `repository/` 4 · `account/` 4 · `viewholders/` 3 · `di/` 2 —
+under `src/main/java/org/quantumbadger/redreader/` (the `listingcontrollers/`
+package was deleted with the listing stack).
 
 ## 3. Key mechanisms
 
@@ -133,7 +138,7 @@ Package size (`.kt`): `reddit/` 125 · `common/` 84 · `views/` 74 ·
 
 ## 5. The migration in one sentence
 
-The Java→Kotlin conversion is complete — all 508 Kotlin files (482 main /
+The Java→Kotlin conversion is complete — all 485 Kotlin files (459 main /
 19 test / 7 androidTest) and all 16 test sources are Kotlin, `compileDebugKotlin` is green (0 errors, down
 from the 2,575 baseline), `assembleDebug` builds the APK, and
 `testDebugUnitTest` passes (88 tests) — and the Compose UI is interactive
@@ -141,7 +146,7 @@ end-to-end on-device (2026-08-21: `MainActivityCompose` launches, navigates
 into the child routes, opens the OAuth WebView, and exposes the client-ID
 override in Settings — after fixing two runtime startup crashes, the
 Navigation 3 frozen back stack, and the missing Hilt launcher wiring). The
-Compose-migration cutover is underway (2026-08-22, fifteen increments): the
+Compose-migration cutover is underway (2026-08-22, sixteen increments): the
 Compose `SettingsScreen` About items are real — Changelog navigates to the
 in-app Compose Changelog route, License opens `license.html` via
 `HtmlViewActivity.showAsset`, GitHub fires an `ACTION_VIEW`; the
@@ -224,8 +229,8 @@ with `restrict_sr`, or multireddit) for search listings, with the screen title
 `Search: <q>` / `<location>: <q>`; `LinkHandler`'s search post-listing links
 re-route to that route through the `post_listing` deep link (a new
 `EXTRA_POST_LISTING_SEARCH_QUERY` extra), so only the not-yet-modeled
-`UNKNOWN_POST_LISTING_URL` still opens the legacy `PostListingActivity`.
+`UNKNOWN_POST_LISTING_URL` still opens the legacy `PostListingActivity`. The **legacy listing stack was retired** (sixteenth increment): with the in-app routes covering every modeled listing type and `LinkHandler` no longer routing any deep link to the legacy listing Activities (the `UNKNOWN_*_LISTING_URL` arms unreachable), the `PostListingActivity` / `CommentListingActivity` / `MoreCommentsListingActivity` Activities, the manifest-dead legacy `MainActivity`, `RefreshableActivity`, the two listing fragments, the two listing controllers, and their views/adapters/request/action classes (24 source files + a layout + 3 manifest entries) were deleted; the live `PostSelectionListener` was relocated to a top-level interface, `RedditPreparedPost` dropped its orphaned change-listener binding, and the five `postListing_*` back-navigation instrumented tests targeting the deleted `PostListingActivity` were removed — the in-app Compose `PostList`/`CommentList`/`UserProfile` screens are now the only listing paths.
 
 ---
 
-*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes, the user profile completed in-app (real block/unblock + parity) with the legacy `UserProfileDialog` retired, the in-app `PostList` route broadened to multireddits + all user post listings, and search listings modeled in-app (search/`PostList` route now complete — only `UNKNOWN_POST_LISTING_URL` still opens the legacy `PostListingActivity`)).*
+*Updated: 2026-08-22 (branch `java-to-kotlin-conversion`, 0 errors, tests green, Compose UI interactive end-to-end on-device; Compose cutover underway — Settings About items, real inbox fetch/reachability, six legacy thin-Compose-wrapper Activities retired, the core content path (post-listing / comment-listing links) re-routed to the in-app Compose `PostList`/`CommentList` routes, the user profile completed in-app (real block/unblock + parity) with the legacy `UserProfileDialog` retired, the in-app `PostList` route broadened to multireddits + all user post listings, and search listings modeled in-app (search/`PostList` route now complete), and the legacy listing stack retired (the in-app `PostList`/`CommentList`/`UserProfile` screens are the only listing paths)).*
