@@ -697,20 +697,20 @@ crashes in "Runtime launch (2026-08-21)" and every on-device check below.
 | Thing | Path / value |
 |-------|--------------|
 | Repo | `/opt/data/redreader-project/RedReader` (branch `java-to-kotlin-conversion`) |
-| JDK (build + emulator) | `/opt/data/redreader-project/jdk-17.0.17+10` — Temurin OpenJDK **17.0.17+10** (no system java; set `JAVA_HOME` before gradle / `avdmanager`) |
-| Android SDK | `/opt/data/redreader-project/android-sdk` (exported `ANDROID_SDK_ROOT`; `local.properties` → `sdk.dir`) |
+| JDK (build + emulator) | `/opt/data/tools/jdk-17.0.17+10` — Temurin OpenJDK **17.0.17+10** (no system java; set `JAVA_HOME` before gradle / `avdmanager`) |
+| Android SDK | `/opt/data/tools/android-sdk` (exported `ANDROID_SDK_ROOT`; `local.properties` → `sdk.dir`) |
 | Platforms | `android-36`, `android-37.0`, `android-37.1` present (compose-ui 1.12.0 needs compileSdk ≥ 37) |
 | NDK | declared `27.3.13750724` in the catalog; **installed by CI only** — not on the local box (the app builds without it) |
 | Working AVD | `emulator_redreader` — x86_64, API 34 (google_apis), pixel; at `$HOME/.android/avd/` |
-| Emulator binary | `/opt/data/redreader-project/android-sdk/emulator/emulator` — version 37.1.11.0 |
-| adb | `/opt/data/redreader-project/android-sdk/platform-tools/adb` |
+| Emulator binary | `/opt/data/tools/android-sdk/emulator/emulator` — version 37.1.11.0 |
+| adb | `/opt/data/tools/android-sdk/platform-tools/adb` |
 | KVM | `/dev/kvm` passed in (mode 660, `root:kvm`); `hermes` is in the `kvm` group (gid 993) |
 
 ### Build env (what `scripts/` already export)
 
 ```bash
-export JAVA_HOME=/opt/data/redreader-project/jdk-17.0.17+10
-export ANDROID_SDK_ROOT=/opt/data/redreader-project/android-sdk
+export JAVA_HOME=/opt/data/tools/jdk-17.0.17+10
+export ANDROID_SDK_ROOT=/opt/data/tools/android-sdk
 cd /opt/data/redreader-project/RedReader
 ./gradlew compileDebugKotlin --no-daemon   # scripts/build_check.sh / verify_unit.sh wrap this
 ```
@@ -730,8 +730,8 @@ The AVD boots only under KVM, and the `hermes` shell does not auto-pick up the `
 group, so wrap the launch in `sg kvm` and run it in the background:
 
 ```bash
-export ANDROID_SDK_ROOT=/opt/data/redreader-project/android-sdk
-export JAVA_HOME=/opt/data/redreader-project/jdk-17.0.17+10
+export ANDROID_SDK_ROOT=/opt/data/tools/android-sdk
+export JAVA_HOME=/opt/data/tools/jdk-17.0.17+10
 sg kvm -c "$ANDROID_SDK_ROOT/emulator/emulator -avd emulator_redreader \
   -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect \
   -no-snapshot -port 5554"
